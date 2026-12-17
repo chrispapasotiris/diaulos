@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 MAN=rust/diaulos-core/Cargo.toml
+LOG=target/cargo-test.log
+mkdir -p target
 
 echo "== fmt =="
 cargo fmt --manifest-path "$MAN" --all
@@ -10,7 +12,15 @@ cargo fmt --manifest-path "$MAN" --all -- --check
 echo "== clippy =="
 cargo clippy --manifest-path "$MAN" --all-targets -- -D warnings
 echo "== cargo test =="
-cargo test --manifest-path "$MAN"
+if cargo test --manifest-path "$MAN" -- --test-threads=1 > "$LOG" 2>&1; then
+  grep -E "^test result:" "$LOG" || true
+else
+  echo "--- αποτυχίες ---"
+  grep -E "^test .* FAILED|^---- .* stdout ----|panicked at|^assertion|left:|right:" "$LOG" | head -40 || true
+  echo "--- ουρά εξόδου ---"
+  tail -25 "$LOG"
+  exit 1
+fi
 echo "== lint =="
 node scripts/lint.mjs
 echo "== node tests =="
@@ -19,6 +29,8 @@ echo "== build ui =="
 node scripts/build-ui.mjs
 echo "== ui smoke =="
 node scripts/ui-smoke.mjs
+echo "== ui run =="
+node scripts/ui-run.mjs
 echo "== build =="
 cargo build --manifest-path "$MAN"
 echo "== smoke =="
