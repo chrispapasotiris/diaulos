@@ -22,30 +22,34 @@
 <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
 <symbol id="i-send" viewBox="0 0 24 24"><path d="M4.5 12h13M11.5 6l6 6-6 6"/></symbol>
 <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M12 11.2v5.2M12 7.9h.01"/></symbol>
-<symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 6.3A9.6 9.6 0 0 1 12 6.2c5 0 9 5.8 9 5.8a17 17 0 0 1-3.2 3.8M6.4 8.1A17.4 17.4 0 0 0 3 12s4 5.8 9 5.8a9.3 9.3 0 0 0 3.4-.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 6.5h15M9.5 6.5V4.2h5v2.3M6.5 6.5l1 13h9l1-13M10.5 10v6M13.5 10v6"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.2l7 2.6v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9v-6z"/><path d="M8.8 12.2l2.3 2.3 4.1-4.4"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.2v4.4h-4.4"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v10.5M7.6 10.6L12 15l4.4-4.4M4.5 19.5h15"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15.5V5M7.6 9.4L12 5l4.4 4.4M4.5 19.5h15"/></symbol>
+<symbol id="i-key" viewBox="0 0 24 24"><circle cx="8.2" cy="12" r="3.7"/><path d="M11.9 12H20M17.4 12v3.2M14.6 12v2.4"/></symbol>
+<symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4.2l8.4 15H3.6z"/><path d="M12 9.6v4.2M12 16.6h.01"/></symbol>
+<symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.4a8.6 8.6 0 0 0 0 17.2c1.4 0 2-1 1.6-2.2-.5-1.4.4-2.6 1.9-2.6h1.6a3.5 3.5 0 0 0 3.5-3.6C20.6 6.6 16.8 3.4 12 3.4z"/><circle cx="8" cy="10" r="1.1"/><circle cx="12" cy="7.6" r="1.1"/><circle cx="15.8" cy="10" r="1.1"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol>
+<symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9.5 5l7 7-7 7"/></symbol>
+<symbol id="i-note" viewBox="0 0 24 24"><path d="M7 3.5h11a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H7"/><path d="M7 3.5A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5"/><path d="M4.5 8h2.5M4.5 12h2.5M4.5 16h2.5"/><path d="M10.5 8.5h6M10.5 12h6M10.5 15.5h3.5"/></symbol>
 </defs></svg>
 
 <div class="app">
-  <header class="topbar" id="topbar">
-    <h1 class="brand">Δίαυλος</h1>
-    <div class="spacer"></div>
-  </header>
+  <header class="topbar" id="topbar"><h1 class="brand">Δίαυλος</h1><div class="spacer"></div></header>
 
   <main class="main" id="main">
-    <section class="view" id="view-chats">
-      <ul class="chatlist" id="chatlist"></ul>
-    </section>
+    <section class="view" id="view-chats"><ul class="chatlist" id="chatlist"></ul></section>
 
-    <section class="view" id="view-thread" hidden>
-      <div class="thread-scroll" id="threadScroll">
+    <section class="view finish-flat" id="view-thread" hidden>
+      <div class="thread-scroll" id="threadScroll" data-bg="plain">
         <p class="localnote"><svg class="ic"><use href="#i-info"/></svg><span>Τοπική προβολή. Δεν υπάρχει μεταφορά ακόμη — ό,τι γράφεις μένει μόνο εδώ.</span></p>
+        <p class="warnnote" id="threadBanner" hidden><svg class="ic"><use href="#i-warn"/></svg><span id="threadBannerText"></span></p>
         <div class="msgs" id="msgs"></div>
       </div>
       <form class="composer" id="composer">
         <textarea id="composerInput" rows="1" placeholder="Γράψε μήνυμα" aria-label="Κείμενο μηνύματος"></textarea>
-        <button class="sendbtn" id="sendBtn" type="submit" aria-label="Αποθήκευση μηνύματος τοπικά" disabled>
-          <svg class="ic"><use href="#i-send"/></svg>
-        </button>
+        <button class="sendbtn" id="sendBtn" type="submit" aria-label="Αποθήκευση μηνύματος τοπικά" disabled><svg class="ic"><use href="#i-send"/></svg></button>
       </form>
     </section>
 
@@ -54,18 +58,14 @@
         <span class="empty-ic"><svg class="ic"><use href="#i-phone"/></svg></span>
         <h2>Τηλέφωνα</h2>
         <span class="badge">coming NOT soon</span>
-        <p>Δεν υπάρχει υλοποίηση φωνής. Η καρτέλα μένει εδώ ως θέση, όχι ως υπόσχεση. Αν δεν μπει ποτέ, θα αφαιρεθεί μαζί με το κουμπί.</p>
+        <p>Δεν υπάρχει υλοποίηση φωνής. Η καρτέλα μένει εδώ ως θέση, όχι ως υπόσχεση.</p>
       </div>
     </section>
   </main>
 
   <nav class="tabs" role="tablist" aria-label="Ενότητες">
-    <button class="tab is-active" id="tab-chats" type="button" role="tab" aria-selected="true" aria-controls="view-chats">
-      <svg class="ic"><use href="#i-chat"/></svg><span>Μηνύματα</span>
-    </button>
-    <button class="tab" id="tab-calls" type="button" role="tab" aria-selected="false" aria-controls="view-calls">
-      <svg class="ic"><use href="#i-phone"/></svg><span>Τηλέφωνα</span><em class="soon">NOT soon</em>
-    </button>
+    <button class="tab is-active" id="tab-chats" type="button" role="tab" aria-selected="true" aria-controls="view-chats"><svg class="ic"><use href="#i-chat"/></svg><span>Μηνύματα</span></button>
+    <button class="tab" id="tab-calls" type="button" role="tab" aria-selected="false" aria-controls="view-calls"><svg class="ic"><use href="#i-phone"/></svg><span>Τηλέφωνα</span><em class="soon">NOT soon</em></button>
   </nav>
 </div>
 
@@ -73,69 +73,166 @@
   <div class="scrim" id="scrim"></div>
   <aside class="panel" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
     <div class="panel-head">
+      <span class="panel-ic" id="drawerIcon"><svg class="ic"><use href="#i-menu"/></svg></span>
       <h2 id="drawerTitle">Ρυθμίσεις</h2>
-      <button class="iconbtn" id="drawerClose" type="button" aria-label="Κλείσιμο ρυθμίσεων">
-        <svg class="ic"><use href="#i-close"/></svg>
-      </button>
+      <button class="iconbtn" id="drawerClose" type="button" aria-label="Κλείσιμο"><svg class="ic"><use href="#i-close"/></svg></button>
     </div>
-    <div class="panel-body">
+
+    <div class="panel-body" id="globalBody">
       <section class="group">
-        <h3>Εμφάνιση</h3>
+        <h3>Θέμα</h3>
         <div class="seg" id="themeSeg" role="radiogroup" aria-label="Θέμα">
-          <button class="seg-btn" type="button" role="radio" data-theme-value="light" aria-checked="false">
-            <svg class="ic"><use href="#i-sun"/></svg><span>Φωτεινό</span>
-          </button>
-          <button class="seg-btn" type="button" role="radio" data-theme-value="dark" aria-checked="false">
-            <svg class="ic"><use href="#i-moon"/></svg><span>Σκοτεινό</span>
-          </button>
-          <button class="seg-btn" type="button" role="radio" data-theme-value="system" aria-checked="false">
-            <svg class="ic"><use href="#i-system"/></svg><span>Σύστημα</span>
-          </button>
+          <button class="seg-btn" type="button" role="radio" data-theme-value="light" aria-checked="false"><svg class="ic"><use href="#i-sun"/></svg><span>Φωτεινό</span></button>
+          <button class="seg-btn" type="button" role="radio" data-theme-value="dark" aria-checked="false"><svg class="ic"><use href="#i-moon"/></svg><span>Σκοτεινό</span></button>
+          <button class="seg-btn" type="button" role="radio" data-theme-value="system" aria-checked="false"><svg class="ic"><use href="#i-system"/></svg><span>Σύστημα</span></button>
         </div>
         <p class="hint" id="themeHint"></p>
       </section>
 
       <section class="group">
-        <h3>Απόκρυψη</h3>
-        <div class="row-setting">
-          <span class="rs-ic"><svg class="ic"><use href="#i-eye-off"/></svg></span>
-          <span class="rs-text">
-            <strong>Απόκρυψη προεπισκόπησης</strong>
-            <small>Στη λίστα μπαίνει σταθερού μήκους τυχαίο κείμενο με θόλωμα. Το πραγματικό μήνυμα δεν μπαίνει καθόλου στη σελίδα.</small>
-          </span>
-          <button class="switch" id="previewToggle" type="button" role="switch" aria-checked="false" aria-label="Απόκρυψη προεπισκόπησης"><span></span></button>
+        <h3>Προφίλ και λειτουργίες</h3>
+        <div class="acc">
+          <button class="acc-head" type="button" data-section="profile" aria-expanded="false" aria-controls="acc-profile">
+            <svg class="ic chev"><use href="#i-chevron"/></svg><span>Το προφίλ μου</span><em class="acc-count" id="profileBadge">κενό</em>
+          </button>
+          <div class="acc-panel" id="acc-profile" hidden>
+            <div class="profile">
+              <span class="avatarwrap">
+                <span class="avatar big" id="profileAvatar"></span>
+                <button class="avataradd" id="profilePhotoBtn" type="button" aria-label="Προσθήκη φωτογραφίας"><svg class="ic"><use href="#i-plus"/></svg></button>
+                <button class="avatartrash" id="profilePhotoClear" type="button" aria-label="Αφαίρεση φωτογραφίας" hidden><svg class="ic"><use href="#i-trash"/></svg></button>
+              </span>
+              <div class="profile-fields">
+                <label class="field"><span>Όνομα που βλέπουν οι άλλοι</span><input id="profileName" type="text" maxlength="40" autocomplete="off"></label>
+              </div>
+            </div>
+            <p class="hint">Η φωτογραφία μένει στη συσκευή. Θα σταλεί στον άλλο ομιλητή όταν μπει η μεταφορά.</p>
+          </div>
         </div>
+        <div id="featureList"></div>
+        <p class="hint">Μία ενότητα ανοιχτή κάθε φορά. Άνοιγμα άλλης κλείνει την προηγούμενη.</p>
+      </section>
+
+      <section class="group">
+        <h3>Συναγερμός και ουρά</h3>
+        <div class="statline"><span>Κλειδί συναγερμού</span><strong id="alarmState">ανενεργό</strong></div>
+        <div class="statline"><span>Τρέχον αναγνωριστικό</span><code id="alarmToken">—</code></div>
+        <div class="statline"><span>Εποχή</span><strong id="alarmEpoch">1</strong></div>
+        <div class="statline"><span>Ουρά αναμετάδοσης</span><strong id="relayStats">ανενεργή</strong></div>
+        <p class="hint">Το αναγνωριστικό αλλάζει ανά 30 δευτερόλεπτα ώστε τρίτοι να μη συσχετίζουν εκπομπές.</p>
       </section>
 
       <section class="group">
         <h3>Συνομιλίες</h3>
-        <button class="action" id="unpinAll" type="button">
-          <svg class="ic"><use href="#i-pin"/></svg>
-          <span>Ξεκαρφίτσωμα όλων</span>
-          <em id="pinCount">0</em>
-        </button>
-        <p class="hint">Κράτα πατημένη μια συνομιλία για να την καρφιτσώσεις. Στον υπολογιστή αρκεί δεξί κλικ.</p>
+        <button class="action" id="unpinAll" type="button"><svg class="ic"><use href="#i-pin"/></svg><span>Ξεκαρφίτσωμα όλων</span><em id="pinCount">0</em></button>
+        <p class="hint">Κράτα πατημένη μια συνομιλία για καρφίτσωμα. Στον υπολογιστή αρκεί δεξί κλικ.</p>
+      </section>
+
+      <section class="group">
+        <h3>Δεδομένα</h3>
+        <button class="action" id="exportBtn" type="button"><svg class="ic"><use href="#i-download"/></svg><span>Εξαγωγή κρυπτογραφημένου αντιγράφου</span></button>
+        <button class="action" id="importBtn" type="button"><svg class="ic"><use href="#i-upload"/></svg><span>Εισαγωγή αντιγράφου</span></button>
+        <button class="action danger" id="eraseBtn" type="button"><svg class="ic"><use href="#i-key"/></svg><span>Καταστροφή κλειδιού βάσης τώρα</span></button>
+        <p class="hint">Το αντίγραφο του περιηγητή χρησιμοποιεί PBKDF2-SHA256 600000 επαναλήψεις. Στον κόμβο της συσκευής η μορφή είναι Argon2id και δεν είναι εναλλάξιμη.</p>
       </section>
 
       <section class="group">
         <h3>Δυνατότητες συσκευής</h3>
-        <p class="hint">Στον περιηγητή δεν υπάρχουν εγγενείς έλεγχοι, οπότε όλα δηλώνονται μη υποστηριζόμενα. Καμία σιωπηλή υποβάθμιση.</p>
+        <p class="hint">Πραγματική ανίχνευση. Ό,τι δεν υπάρχει δηλώνεται μη υποστηριζόμενο.</p>
         <ul class="caps" id="capsList"></ul>
+      </section>
+    </div>
+
+    <div class="panel-body" id="chatBody" hidden>
+      <section class="group">
+        <h3>Φόντο συνομιλίας</h3>
+        <div class="swatches" id="bgSwatches" role="radiogroup" aria-label="Φόντο συνομιλίας"></div>
+      </section>
+
+      <section class="group">
+        <h3>Παλέτα χρωμάτων</h3>
+        <div class="seg" id="paletteSeg" role="radiogroup" aria-label="Παλέτα"></div>
+        <p class="subhead">Εισερχόμενα</p>
+        <div class="chips" id="chipsIn" role="radiogroup" aria-label="Χρώμα εισερχόμενων"></div>
+        <p class="subhead">Εξερχόμενα</p>
+        <div class="chips" id="chipsOut" role="radiogroup" aria-label="Χρώμα εξερχόμενων"></div>
+        <div class="colorrow">
+          <label class="colorfield"><span>Προσαρμοσμένο εισερχόμενων</span><input id="bubbleIn" type="color"></label>
+          <label class="colorfield"><span>Προσαρμοσμένο εξερχόμενων</span><input id="bubbleOut" type="color"></label>
+        </div>
+      </section>
+
+      <section class="group">
+        <h3>Σχήμα και ρυθμός</h3>
+        <label class="rangefield"><span>Στρογγύλεμα <em id="radiusVal">16px</em></span><input id="radiusRange" type="range" min="4" max="26" step="1"></label>
+        <label class="rangefield"><span>Μέγεθος <em id="sizeVal">κανονικό</em></span><input id="sizeRange" type="range" min="0" max="2" step="1"></label>
+        <label class="rangefield"><span>Πυκνότητα <em id="densityVal">κανονική</em></span><input id="densityRange" type="range" min="0" max="2" step="1"></label>
+        <div class="preview finish-flat" id="appearPreview" data-bg="plain">
+          <span class="pv in">Έτσι φαίνεται το εισερχόμενο</span>
+          <span class="pv out">Και έτσι το εξερχόμενο</span>
+          <span class="pv in">Η πυκνότητα αλλάζει τα κενά ανάμεσα</span>
+        </div>
+        <button class="action" id="appearReset" type="button"><svg class="ic"><use href="#i-refresh"/></svg><span>Επαναφορά εμφάνισης</span></button>
+      </section>
+
+      <section class="group">
+        <h3>Στοιχεία συνομιλητή</h3>
+        <div class="profile">
+          <span class="avatarwrap">
+            <span class="avatar big" id="contactAvatar"></span>
+            <button class="avataradd" id="contactPhotoBtn" type="button" aria-label="Προσθήκη φωτογραφίας συνομιλητή"><svg class="ic"><use href="#i-plus"/></svg></button>
+            <button class="avatartrash" id="contactPhotoClear" type="button" aria-label="Αφαίρεση φωτογραφίας συνομιλητή" hidden><svg class="ic"><use href="#i-trash"/></svg></button>
+          </span>
+          <div class="profile-fields">
+            <label class="field"><span>Ψευδώνυμο μόνο για εσένα</span><input id="nickInput" type="text" maxlength="40" autocomplete="off"></label>
+          </div>
+        </div>
+        <label class="field"><span>Σημείωση</span><input id="noteInput" type="text" maxlength="240" autocomplete="off"></label>
+        <p class="hint">Το ψευδώνυμο και η φωτογραφία είναι τοπική υπέρβαση. Δεν αλλάζουν την ταυτότητα του άλλου.</p>
+      </section>
+
+      <section class="group">
+        <h3>Επαλήθευση ταυτότητας</h3>
+        <code class="fp" id="fpValue">—</code>
+        <div class="statline"><span>Κατάσταση</span><strong id="fpState">μη επαληθευμένη</strong></div>
+        <button class="action" id="fpVerifyBtn" type="button"><svg class="ic"><use href="#i-shield"/></svg><span>Σύγκριση αποτυπώματος</span></button>
+        <p class="hint">Διάβασε το αποτύπωμα από άλλη δίοδο, όχι από αυτή τη συνομιλία.</p>
+      </section>
+
+      <section class="group">
+        <h3>Ενέργειες συνομιλίας</h3>
+        <button class="action" id="chatPinBtn" type="button"><svg class="ic"><use href="#i-pin"/></svg><span id="chatPinLabel">Καρφίτσωμα</span></button>
+        <button class="action danger" id="chatClearBtn" type="button"><svg class="ic"><use href="#i-trash"/></svg><span>Εκκαθάριση μηνυμάτων</span></button>
       </section>
     </div>
   </aside>
 </div>
 
 <div class="menu" id="ctxMenu" role="menu" hidden>
-  <button class="menu-item" id="pinAction" type="button" role="menuitem">
-    <svg class="ic"><use href="#i-pin"/></svg><span id="pinActionLabel">Καρφίτσωμα</span>
-  </button>
+  <button class="menu-item" id="pinAction" type="button" role="menuitem"><svg class="ic"><use href="#i-pin"/></svg><span id="pinActionLabel">Καρφίτσωμα</span></button>
+  <button class="menu-item" id="openSettingsAction" type="button" role="menuitem"><svg class="ic"><use href="#i-palette"/></svg><span>Ρυθμίσεις συνομιλίας</span></button>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-scrim" id="modalScrim"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h3 id="modalTitle"></h3>
+    <p id="modalText"></p>
+    <label class="field" id="modalField"><span id="modalInputLabel"></span><input id="modalInput" type="text" autocomplete="off"></label>
+    <div class="modal-actions">
+      <button class="mini ghost" id="modalCancel" type="button">Άκυρο</button>
+      <button class="mini solid" id="modalOk" type="button">Εντάξει</button>
+    </div>
+  </div>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden>
   <span id="toastText"></span>
   <button class="undo" id="toastUndo" type="button" hidden>Αναίρεση</button>
 </div>
+
+<input id="photoInput" type="file" accept="image/*" hidden>
+<input id="importInput" type="file" accept="application/json,.json" hidden>
 
 <script src="bundle.js" defer></script>
 </body>

@@ -14,7 +14,12 @@ const RULES = [
   { key: 'osNetworkGate', label: 'Διακοπή δικτύου από το OS', needs: ['osNetworkToggle'] },
   { key: 'fcmPush', label: 'Push μέσω FCM', needs: ['fcm'] },
   { key: 'directBoot', label: 'Λήψη πριν το ξεκλείδωμα', needs: ['directBoot'] },
-  { key: 'biometric', label: 'Βιομετρικό ως δεύτερη πόρτα', needs: ['biometric'] }
+  { key: 'biometric', label: 'Βιομετρικό ως δεύτερη πόρτα', needs: ['biometric'] },
+  { key: 'localStore', label: 'Τοπική αποθήκευση προβολής', needs: ['localStore'] },
+  { key: 'fileExport', label: 'Εξαγωγή και εισαγωγή αρχείου', needs: ['blobDownload'] },
+  { key: 'photoPick', label: 'Φωτογραφία προφίλ και επαφής', needs: ['fileReader', 'canvas'] },
+  { key: 'backupCrypto', label: 'Κρυπτογράφηση αντιγράφου περιηγητή', needs: ['subtleCrypto'] },
+  { key: 'haptics', label: 'Δόνηση στο παρατεταμένο πάτημα', needs: ['vibrate'] }
 ];
 
 export function resolveCapabilities(probe = {}) {
@@ -23,17 +28,17 @@ export function resolveCapabilities(probe = {}) {
     const unknown = missing.filter((k) => probe[k] === undefined);
     const supported = missing.length === 0;
     let reason = 'υποστηρίζεται';
-    if (!supported) {
+    if (supported === false) {
       reason = unknown.length > 0
-        ? `άγνωστο: ${unknown.join(', ')}`
-        : `απουσία: ${missing.join(', ')}`;
+        ? 'άγνωστο: ' + unknown.join(', ')
+        : 'απουσία: ' + missing.join(', ');
     }
     return { key: rule.key, label: rule.label, supported, reason };
   });
 }
 
 export function unsupportedLabels(probe = {}) {
-  return resolveCapabilities(probe).filter((c) => !c.supported).map((c) => c.label);
+  return resolveCapabilities(probe).filter((c) => c.supported === false).map((c) => c.label);
 }
 
 export function allKeys() {

@@ -16,9 +16,8 @@ if cargo test --manifest-path "$MAN" -- --test-threads=1 > "$LOG" 2>&1; then
   grep -E "^test result:" "$LOG" || true
 else
   echo "--- αποτυχίες ---"
-  grep -E "^test .* FAILED|^---- .* stdout ----|panicked at|^assertion|left:|right:" "$LOG" | head -40 || true
-  echo "--- ουρά εξόδου ---"
-  tail -25 "$LOG"
+  grep -E "^---- .* stdout ----|panicked at|^assertion|left:|right:" "$LOG" | head -40 || true
+  tail -20 "$LOG"
   exit 1
 fi
 echo "== lint =="

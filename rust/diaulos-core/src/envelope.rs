@@ -1,6 +1,8 @@
 //! Φάκελος αντιγράφου και ανάκτησης: Argon2id + AES-256-GCM.
 //! Το tag του GCM καλύπτει την ακεραιότητα, άρα δεν προστίθεται ξεχωριστό checksum.
-//! Οι παράμετροι του KDF δεσμεύονται στο AAD, οπότε δεν υποβαθμίζονται σιωπηλά.
+//! Οι παράμετροι του KDF γράφονται στην κεφαλίδα και δεσμεύονται στο AAD,
+//! οπότε δεν υποβαθμίζονται σιωπηλά. Η παραγωγή χρησιμοποιεί STRONG.
+//! Οι έλεγχοι χρησιμοποιούν TEST για να τρέχουν σε χρόνο ανθρώπινο.
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
@@ -12,9 +14,24 @@ use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
-pub const M_KIB: u32 = 65_536;
-pub const T_COST: u32 = 3;
-pub const P_COST: u32 = 1;
+#[derive(Clone, Copy)]
+pub struct Cost {
+    pub m_kib: u32,
+    pub t: u32,
+    pub p: u32,
+}
+
+pub const STRONG: Cost = Cost {
+    m_kib: 65_536,
+    t: 3,
+    p: 1,
+};
+pub const TEST: Cost = Cost {
+    m_kib: 256,
+    t: 1,
+    p: 1,
+};
+
 const SALT_LEN: usize = 16;
 const NONCE_LEN: usize = 12;
 
@@ -43,14 +60,14 @@ fn derive(pass: &str, salt: &[u8], m: u32, t: u32, p: u32) -> Result<Zeroizing<[
     Ok(key)
 }
 
-pub fn seal(pass: &str, plaintext: &[u8]) -> Result<String, String> {
+pub fn seal_with(pass: &str, plaintext: &[u8], cost: Cost) -> Result<String, String> {
     let mut salt = [0u8; SALT_LEN];
     let mut nonce = [0u8; NONCE_LEN];
     OsRng.fill_bytes(&mut salt);
     OsRng.fill_bytes(&mut nonce);
-    let key = derive(pass, &salt, M_KIB, T_COST, P_COST)?;
+    let key = derive(pass, &salt, cost.m_kib, cost.t, cost.p)?;
     let cipher = Aes256Gcm::new_from_slice(&key[..]).map_err(|e| e.to_string())?;
-    let header = aad(M_KIB, T_COST, P_COST);
+    let header = aad(cost.m_kib, cost.t, cost.p);
     let ct = cipher
         .encrypt(
             Nonce::from_slice(&nonce),
@@ -63,14 +80,18 @@ pub fn seal(pass: &str, plaintext: &[u8]) -> Result<String, String> {
     let env = Envelope {
         v: 1,
         kdf: "argon2id".to_string(),
-        m: M_KIB,
-        t: T_COST,
-        p: P_COST,
+        m: cost.m_kib,
+        t: cost.t,
+        p: cost.p,
         salt: B64.encode(salt),
         nonce: B64.encode(nonce),
         ct: B64.encode(ct),
     };
     serde_json::to_string(&env).map_err(|e| e.to_string())
+}
+
+pub fn seal(pass: &str, plaintext: &[u8]) -> Result<String, String> {
+    seal_with(pass, plaintext, STRONG)
 }
 
 pub fn open(pass: &str, json: &str) -> Result<Vec<u8>, String> {
@@ -106,27 +127,34 @@ mod tests {
     const DATA: &[u8] = b"secret payload";
 
     #[test]
+    fn production_cost_is_strong() {
+        assert_eq!(STRONG.m_kib, 65_536);
+        assert_eq!(STRONG.t, 3);
+        assert_eq!(STRONG.p, 1);
+    }
+
+    #[test]
     fn roundtrip() {
-        let env = seal(PASS, DATA).unwrap();
+        let env = seal_with(PASS, DATA, TEST).unwrap();
         assert_eq!(open(PASS, &env).unwrap(), DATA.to_vec());
     }
 
     #[test]
     fn utf8_payload() {
         let greek = "μυστικό φορτίο".as_bytes();
-        let env = seal(PASS, greek).unwrap();
+        let env = seal_with(PASS, greek, TEST).unwrap();
         assert_eq!(open(PASS, &env).unwrap(), greek.to_vec());
     }
 
     #[test]
     fn wrong_pass() {
-        let env = seal(PASS, DATA).unwrap();
+        let env = seal_with(PASS, DATA, TEST).unwrap();
         assert!(open("άλλο", &env).is_err());
     }
 
     #[test]
     fn kdf_downgrade_rejected() {
-        let env = seal(PASS, DATA).unwrap();
+        let env = seal_with(PASS, DATA, TEST).unwrap();
         let mut v: serde_json::Value = serde_json::from_str(&env).unwrap();
         v["m"] = serde_json::json!(8);
         assert!(open(PASS, &v.to_string()).is_err());
@@ -134,7 +162,7 @@ mod tests {
 
     #[test]
     fn tampered_ct_rejected() {
-        let env = seal(PASS, DATA).unwrap();
+        let env = seal_with(PASS, DATA, TEST).unwrap();
         let mut v: serde_json::Value = serde_json::from_str(&env).unwrap();
         let mut raw = B64.decode(v["ct"].as_str().unwrap()).unwrap();
         raw[0] ^= 1;
@@ -144,7 +172,13 @@ mod tests {
 
     #[test]
     fn truncated_rejected() {
-        let env = seal(PASS, DATA).unwrap();
+        let env = seal_with(PASS, DATA, TEST).unwrap();
         assert!(open(PASS, &env[..env.len() / 2]).is_err());
+    }
+
+    #[test]
+    fn strong_envelope_opens() {
+        let env = seal(PASS, DATA).unwrap();
+        assert_eq!(open(PASS, &env).unwrap(), DATA.to_vec());
     }
 }
