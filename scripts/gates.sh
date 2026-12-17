@@ -34,4 +34,6 @@ echo "== build =="
 cargo build --manifest-path "$MAN"
 echo "== smoke =="
 cargo run --quiet --manifest-path "$MAN" --bin smoke
+echo "== topology =="
+cargo run --quiet --manifest-path "$MAN" --bin topology
 echo "== πυλες ενταξει =="

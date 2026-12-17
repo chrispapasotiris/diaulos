@@ -8,6 +8,7 @@ pub mod frame;
 pub mod identity;
 pub mod invite;
 pub mod kdf;
+pub mod lan;
 pub mod lockout;
 pub mod pq;
 pub mod ratchet;
