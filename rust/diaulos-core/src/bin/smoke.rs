@@ -104,6 +104,7 @@ fn main() {
 
     ratchet_smoke();
     safe_smoke();
+    invite_smoke();
 
     println!("smoke: όλα εντάξει");
 }
@@ -154,4 +155,38 @@ pub fn safe_smoke() {
     );
     assert!(s.ids().is_empty());
     println!("safe: OK, εποχή {}", s.epoch());
+}
+
+pub fn invite_smoke() {
+    let phrase = diaulos_core::words::phrase(6).expect("phrase");
+    assert!(diaulos_core::words::phrase_bits(&phrase) > 77.0);
+    let mut code = diaulos_core::invite::Invite::new_code(0, false);
+    let c = code.code().to_string();
+    assert_eq!(
+        code.redeem(1, "a", &c).expect("redeem"),
+        diaulos_core::invite::Redeem::Accepted
+    );
+    assert!(code.redeem(2, "b", &c).is_err());
+    let mut pass = diaulos_core::invite::Invite::new_passphrase(0, 2, true).expect("passphrase");
+    let p = pass.code().to_string();
+    assert_eq!(
+        pass.redeem(1, "a", &p).expect("pending"),
+        diaulos_core::invite::Redeem::Pending
+    );
+    pass.approve("a").expect("approve");
+    let qr = diaulos_core::invite::QrPayload {
+        fp: "0011223344556677".to_string(),
+        expires: 900,
+        addr: "192.168.1.5:45100".to_string(),
+    };
+    let enc = qr.encode();
+    assert_eq!(
+        diaulos_core::invite::QrPayload::decode(&enc).expect("decode"),
+        qr
+    );
+    println!(
+        "invite: OK, φράση {:.1} bits, {} χρήσεις απομένουν",
+        diaulos_core::words::phrase_bits(&phrase),
+        pass.uses_left()
+    );
 }
