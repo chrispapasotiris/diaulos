@@ -26,7 +26,10 @@
 </defs></svg>
 
 <div class="app">
-  <header class="topbar" id="topbar"></header>
+  <header class="topbar" id="topbar">
+    <h1 class="brand">Δίαυλος</h1>
+    <div class="spacer"></div>
+  </header>
 
   <main class="main" id="main">
     <section class="view" id="view-chats">
@@ -50,7 +53,7 @@
       <div class="empty">
         <span class="empty-ic"><svg class="ic"><use href="#i-phone"/></svg></span>
         <h2>Τηλέφωνα</h2>
-        <span class="badge">Δεν έρχεται σύντομα</span>
+        <span class="badge">coming NOT soon</span>
         <p>Δεν υπάρχει υλοποίηση φωνής. Η καρτέλα μένει εδώ ως θέση, όχι ως υπόσχεση. Αν δεν μπει ποτέ, θα αφαιρεθεί μαζί με το κουμπί.</p>
       </div>
     </section>
@@ -61,7 +64,7 @@
       <svg class="ic"><use href="#i-chat"/></svg><span>Μηνύματα</span>
     </button>
     <button class="tab" id="tab-calls" type="button" role="tab" aria-selected="false" aria-controls="view-calls">
-      <svg class="ic"><use href="#i-phone"/></svg><span>Τηλέφωνα</span><em class="soon">όχι σύντομα</em>
+      <svg class="ic"><use href="#i-phone"/></svg><span>Τηλέφωνα</span><em class="soon">NOT soon</em>
     </button>
   </nav>
 </div>
@@ -134,6 +137,6 @@
   <button class="undo" id="toastUndo" type="button" hidden>Αναίρεση</button>
 </div>
 
-<script type="module" src="app.mjs"></script>
+<script src="bundle.js" defer></script>
 </body>
 </html>

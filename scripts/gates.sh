@@ -15,6 +15,8 @@ echo "== lint =="
 node scripts/lint.mjs
 echo "== node tests =="
 node --test tests/*.mjs
+echo "== build ui =="
+node scripts/build-ui.mjs
 echo "== ui smoke =="
 node scripts/ui-smoke.mjs
 echo "== build =="
