@@ -15,6 +15,8 @@ echo "== lint =="
 node scripts/lint.mjs
 echo "== node tests =="
 node --test tests/*.mjs
+echo "== ui smoke =="
+node scripts/ui-smoke.mjs
 echo "== build =="
 cargo build --manifest-path "$MAN"
 echo "== smoke =="
