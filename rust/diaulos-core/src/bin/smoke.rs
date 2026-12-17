@@ -110,17 +110,21 @@ fn main() {
 }
 
 pub fn ratchet_smoke() {
+    let signer = diaulos_core::identity::generate().expect("signer");
     let bob = diaulos_core::ratchet::new_identity().expect("identity");
+    let bundle = diaulos_core::ratchet::bundle_of(&bob, &signer, 1).expect("bundle");
     let shared = [21u8; 32];
     let mut a =
-        diaulos_core::ratchet::Ratchet::initiator(&shared, &diaulos_core::ratchet::bundle_of(&bob))
-            .expect("initiator");
+        diaulos_core::ratchet::Ratchet::initiator(&shared, &bundle, &signer.vk).expect("initiator");
     let mut b = diaulos_core::ratchet::Ratchet::responder(&shared, &bob).expect("responder");
     let m0 = a.encrypt(b"miden").expect("e0");
     let m1 = a.encrypt(b"ena").expect("e1");
     assert_eq!(b.decrypt(&m1).expect("d1"), b"ena".to_vec());
     assert_eq!(b.decrypt(&m0).expect("d0"), b"miden".to_vec());
     assert!(b.decrypt(&m0).is_err());
+    let mut evil = m0.clone();
+    evil.header.dh = diaulos_core::ratchet::new_identity().expect("x").dh_pk;
+    assert!(b.decrypt(&evil).is_err());
     let reply = b.encrypt(b"pisw").expect("reply");
     assert_eq!(a.decrypt(&reply).expect("dreply"), b"pisw".to_vec());
     println!(

@@ -1,11 +1,11 @@
 //! Post-quantum συμφωνία κλειδιού: ML-KEM-768 + X25519.
 //!
 //! Ο combiner είναι X-Wing σε ΣΧΗΜΑ: SHA3-256 πάνω σε ετικέτα, τα δύο μυστικά,
-//! το ciphertext και τα δύο δημόσια κλειδιά. ΔΕΝ είναι wire-compatible με το
-//! X-Wing, γιατί χρησιμοποιεί δική μας ετικέτα και σειρά. Η δέσμευση σε
-//! ciphertext και κλειδιά είναι το σημείο που έλειπε από το SHA256(x||k).
+//! το ciphertext και τα δύο δημόσια κλειδιά, κάθε ένα με πρόθεμα μήκους ώστε
+//! η συνένωση να μην είναι αμφίσημη. ΔΕΝ είναι wire-compatible με το X-Wing.
 //!
-//! PQ προστατεύει τη συμφωνία και την ανανέωση, όχι κάθε μήνυμα.
+//! Το X25519 αποτέλεσμα ελέγχεται για μηδέν: σημεία χαμηλής τάξης δίνουν
+//! γνωστό κοινό μυστικό και πρέπει να απορρίπτονται.
 
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
@@ -71,24 +71,32 @@ pub fn x_keygen() -> Result<String, String> {
 
 pub fn x_dh(sk_b64: &str, pk_b64: &str) -> Result<String, String> {
     let sk_b = b64d(sk_b64)?;
-    let sk_arr: [u8; 32] = sk_b.try_into().map_err(|_| "λαθος μήκος sk".to_string())?;
+    let sk_arr: [u8; 32] = sk_b.try_into().map_err(|_| "λάθος μήκος sk".to_string())?;
     let sk = StaticSecret::from(sk_arr);
     let pk_b = b64d(pk_b64)?;
-    let pk_arr: [u8; 32] = pk_b.try_into().map_err(|_| "λαθος μήκος pk".to_string())?;
+    let pk_arr: [u8; 32] = pk_b.try_into().map_err(|_| "λάθος μήκος pk".to_string())?;
     let shared = sk.diffie_hellman(&PublicKey::from(pk_arr));
+    if shared.as_bytes().iter().all(|b| *b == 0) {
+        return Err("μη συνεισφέρον δημόσιο κλειδί".to_string());
+    }
     Ok(b64e(shared.as_bytes()))
+}
+
+fn feed(h: &mut Sha3_256, part: &[u8]) {
+    h.update((part.len() as u32).to_be_bytes());
+    h.update(part);
 }
 
 /// Σειρά δέσμευσης: ετικέτα, ML-KEM μυστικό, X25519 μυστικό,
 /// X25519 ciphertext, X25519 δημόσιο κλειδί, ML-KEM encapsulation key.
 pub fn combine(ss_m: &[u8], ss_x: &[u8], ct_x: &[u8], pk_x: &[u8], ek_m: &[u8]) -> [u8; 32] {
     let mut h = Sha3_256::new();
-    h.update(HYBRID_LABEL);
-    h.update(ss_m);
-    h.update(ss_x);
-    h.update(ct_x);
-    h.update(pk_x);
-    h.update(ek_m);
+    feed(&mut h, HYBRID_LABEL);
+    feed(&mut h, ss_m);
+    feed(&mut h, ss_x);
+    feed(&mut h, ct_x);
+    feed(&mut h, pk_x);
+    feed(&mut h, ek_m);
     let out = h.finalize();
     let mut key = [0u8; 32];
     key.copy_from_slice(&out);
@@ -149,10 +157,10 @@ mod tests {
     }
 
     #[test]
-    fn combine_deterministic() {
-        let a = combine(&[1u8; 32], &[2u8; 32], &[3u8; 32], &[4u8; 32], &[5u8; 16]);
-        let b = combine(&[1u8; 32], &[2u8; 32], &[3u8; 32], &[4u8; 32], &[5u8; 16]);
-        assert_eq!(a, b);
+    fn low_order_point_rejected() {
+        let a: serde_json::Value = serde_json::from_str(&x_keygen().unwrap()).unwrap();
+        let zero = B64.encode([0u8; 32]);
+        assert!(x_dh(a["sk"].as_str().unwrap(), &zero).is_err());
     }
 
     #[test]
@@ -178,6 +186,13 @@ mod tests {
             base,
             combine(&[1u8; 32], &[2u8; 32], &[3u8; 32], &[4u8; 32], &[9u8; 16])
         );
+    }
+
+    #[test]
+    fn combine_is_unambiguous() {
+        let a = combine(&[1, 2], &[3], &[4], &[5], &[6]);
+        let b = combine(&[1], &[2, 3], &[4], &[5], &[6]);
+        assert_ne!(a, b);
     }
 
     #[test]
