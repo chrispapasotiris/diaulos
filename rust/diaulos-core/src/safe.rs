@@ -43,6 +43,7 @@ pub struct Safe {
     key: Option<Zeroizing<[u8; 32]>>,
     lockout: Lockout,
     last: u64,
+    min_m_kib: u32,
 }
 
 impl Safe {
@@ -83,16 +84,22 @@ impl Safe {
             key: None,
             lockout: Lockout::new(erase_armed),
             last: 0,
+            min_m_kib: cost.m_kib,
         })
     }
 
     pub fn from_state(state: SafeState) -> Self {
+        Self::from_state_with(state, envelope::STRONG.m_kib)
+    }
+
+    pub fn from_state_with(state: SafeState, min_m_kib: u32) -> Self {
         let armed = state.erase_armed;
         Self {
             state,
             key: None,
             lockout: Lockout::new(armed),
             last: 0,
+            min_m_kib,
         }
     }
 
@@ -141,6 +148,7 @@ impl Safe {
         self.key = None;
         self.state.store.wipe();
         self.state.wrapped = String::new();
+        self.state.duress = None;
         self.state.epoch += 1;
         self.state.erased = true;
     }
@@ -149,15 +157,19 @@ impl Safe {
         if self.state.erased {
             return Ok(Access::Erased);
         }
+        let until = self.lockout.locked_until();
+        if now < until {
+            return Ok(Access::Wait(until - now));
+        }
         let duress_hit = match &self.state.duress {
-            Some(d) => envelope::open(pass, d).is_ok(),
+            Some(d) => envelope::open_with_min(pass, d, self.min_m_kib).is_ok(),
             None => false,
         };
         if duress_hit {
             self.erase();
             return Ok(Access::Duress);
         }
-        let opened = envelope::open(pass, &self.state.wrapped);
+        let opened = envelope::open_with_min(pass, &self.state.wrapped, self.min_m_kib);
         let correct = opened.is_ok();
         match self.lockout.attempt(now, correct) {
             Decision::Unlocked => {
@@ -263,7 +275,7 @@ mod tests {
         let snapshot = s.state().clone();
         let json = serde_json::to_string(&snapshot).unwrap();
         assert!(!json.contains("musteri"));
-        let mut back = Safe::from_state(snapshot);
+        let mut back = Safe::from_state_with(snapshot, envelope::TEST.m_kib);
         assert!(!back.is_unlocked());
         assert_eq!(back.attempt(0, PASS).unwrap(), Access::Unlocked);
         assert_eq!(back.get("a", 1).unwrap(), b"musteri".to_vec());
@@ -289,5 +301,35 @@ mod tests {
         s.put("a", b"x", 1).unwrap();
         assert!(s.delete("a", 2).unwrap());
         assert!(s.ids().is_empty());
+    }
+
+    #[test]
+    fn cooldown_costs_nothing_and_correct_waits() {
+        let mut s = Safe::create_with(PASS, Some("πίεση"), false, 0, envelope::TEST).unwrap();
+        s.attempt(0, "λάθος").unwrap();
+        s.attempt(1, "λάθος").unwrap();
+        assert_eq!(s.attempt(2, "λάθος").unwrap(), Access::Wait(900));
+        assert_eq!(s.attempt(3, PASS).unwrap(), Access::Wait(899));
+        assert_eq!(s.attempt(3, "πίεση").unwrap(), Access::Wait(899));
+        assert!(!s.is_unlocked());
+        assert_eq!(s.attempt(902, PASS).unwrap(), Access::Unlocked);
+    }
+
+    #[test]
+    fn production_floor_rejects_cheap_state() {
+        let s = Safe::create_with(PASS, None, false, 0, envelope::TEST).unwrap();
+        let snapshot = s.state().clone();
+        let mut strict = Safe::from_state(snapshot);
+        assert_eq!(strict.attempt(0, PASS).unwrap(), Access::Retry);
+        assert!(!strict.is_unlocked());
+    }
+
+    #[test]
+    fn erase_drops_duress_blob() {
+        let mut s = Safe::create_with(PASS, Some("πίεση"), true, 0, envelope::TEST).unwrap();
+        s.attempt(0, PASS).unwrap();
+        s.attempt(1, "πίεση").unwrap();
+        assert!(s.state().duress.is_none());
+        assert!(s.state().wrapped.is_empty());
     }
 }

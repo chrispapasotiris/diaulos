@@ -16,7 +16,6 @@ pub mod recovery;
 pub mod relay;
 pub mod safe;
 pub mod secret;
-pub mod session;
 pub mod sim;
 pub mod store;
 pub mod update;

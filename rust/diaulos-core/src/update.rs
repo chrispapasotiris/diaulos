@@ -62,6 +62,23 @@ pub fn verify(vk_b64: &str, json: &str, current: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Επαληθεύει υπογραφή, σειρά έκδοσης ΚΑΙ τα πραγματικά bytes του αρχείου.
+/// Χωρίς αυτή τη συνάρτηση ο καλών μπορεί να επαληθεύσει manifest και να
+/// εγκαταστήσει άλλα bytes.
+pub fn verify_artifact(
+    vk_b64: &str,
+    json: &str,
+    current: &str,
+    bytes: &[u8],
+) -> Result<Manifest, String> {
+    verify(vk_b64, json, current)?;
+    let m: Manifest = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    if digest(bytes) != m.sha256 {
+        return Err("το αρχείο δεν ταιριάζει με το manifest".to_string());
+    }
+    Ok(m)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,5 +122,14 @@ mod tests {
         let (_sk2, vk2) = keys();
         let m = sign(&sk, "0.2.0", &digest(b"x")).unwrap();
         assert!(verify(&vk2, &m, "0.1.0").is_err());
+    }
+
+    #[test]
+    fn artifact_must_match_digest() {
+        let (sk, vk) = keys();
+        let bytes = b"apk bytes";
+        let m = sign(&sk, "0.2.0", &digest(bytes)).unwrap();
+        assert!(verify_artifact(&vk, &m, "0.1.0", bytes).is_ok());
+        assert!(verify_artifact(&vk, &m, "0.1.0", b"other bytes").is_err());
     }
 }

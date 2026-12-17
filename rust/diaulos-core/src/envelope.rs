@@ -1,8 +1,10 @@
 //! Φάκελος αντιγράφου και ανάκτησης: Argon2id + AES-256-GCM.
-//! Το tag του GCM καλύπτει την ακεραιότητα, άρα δεν προστίθεται ξεχωριστό checksum.
-//! Οι παράμετροι του KDF γράφονται στην κεφαλίδα και δεσμεύονται στο AAD,
-//! οπότε δεν υποβαθμίζονται σιωπηλά. Η παραγωγή χρησιμοποιεί STRONG.
-//! Οι έλεγχοι χρησιμοποιούν TEST για να τρέχουν σε χρόνο ανθρώπινο.
+//! Το tag του GCM καλύπτει την ακεραιότητα. Οι παράμετροι του KDF γράφονται
+//! στην κεφαλίδα και δεσμεύονται στο AAD.
+//!
+//! Το άνοιγμα με κατώφλι απορρίπτει φακέλους με ασθενέστερο κόστος από το
+//! ζητούμενο, ώστε ένα κατασκευασμένο αρχείο να μην υποβαθμίζει σιωπηλά
+//! την προστασία. Το open_prod επιβάλλει το κόστος παραγωγής.
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
@@ -94,10 +96,16 @@ pub fn seal(pass: &str, plaintext: &[u8]) -> Result<String, String> {
     seal_with(pass, plaintext, STRONG)
 }
 
-pub fn open(pass: &str, json: &str) -> Result<Vec<u8>, String> {
+pub fn open_with_min(pass: &str, json: &str, min_m_kib: u32) -> Result<Vec<u8>, String> {
     let env: Envelope = serde_json::from_str(json).map_err(|e| e.to_string())?;
     if env.v != 1 || env.kdf != "argon2id" {
         return Err("μη υποστηριζόμενος φάκελος".to_string());
+    }
+    if env.m < min_m_kib {
+        return Err("ασθενέστερο κόστος KDF από το απαιτούμενο".to_string());
+    }
+    if env.t == 0 || env.p == 0 || env.p > 16 {
+        return Err("μη αποδεκτές παράμετροι KDF".to_string());
     }
     let salt = B64.decode(&env.salt).map_err(|e| e.to_string())?;
     let nonce = B64.decode(&env.nonce).map_err(|e| e.to_string())?;
@@ -116,7 +124,17 @@ pub fn open(pass: &str, json: &str) -> Result<Vec<u8>, String> {
                 aad: &header,
             },
         )
-        .map_err(|_| "λαθος passphrase ή αλλοιωμένος φακελος".to_string())
+        .map_err(|_| "λάθος passphrase ή αλλοιωμένος φάκελος".to_string())
+}
+
+/// Χωρίς κατώφλι. Μόνο για δοκιμές και για ανάγνωση παλαιών αντιγράφων.
+pub fn open(pass: &str, json: &str) -> Result<Vec<u8>, String> {
+    open_with_min(pass, json, 0)
+}
+
+/// Επιβάλλει το κόστος παραγωγής. Αυτό χρησιμοποιεί η εφαρμογή.
+pub fn open_prod(pass: &str, json: &str) -> Result<Vec<u8>, String> {
+    open_with_min(pass, json, STRONG.m_kib)
 }
 
 #[cfg(test)]
@@ -137,6 +155,14 @@ mod tests {
     fn roundtrip() {
         let env = seal_with(PASS, DATA, TEST).unwrap();
         assert_eq!(open(PASS, &env).unwrap(), DATA.to_vec());
+    }
+
+    #[test]
+    fn floor_rejects_weak_envelope() {
+        let env = seal_with(PASS, DATA, TEST).unwrap();
+        assert!(open_prod(PASS, &env).is_err());
+        assert!(open_with_min(PASS, &env, 1024).is_err());
+        assert!(open_with_min(PASS, &env, 256).is_ok());
     }
 
     #[test]
@@ -161,6 +187,14 @@ mod tests {
     }
 
     #[test]
+    fn zero_params_rejected() {
+        let env = seal_with(PASS, DATA, TEST).unwrap();
+        let mut v: serde_json::Value = serde_json::from_str(&env).unwrap();
+        v["t"] = serde_json::json!(0);
+        assert!(open(PASS, &v.to_string()).is_err());
+    }
+
+    #[test]
     fn tampered_ct_rejected() {
         let env = seal_with(PASS, DATA, TEST).unwrap();
         let mut v: serde_json::Value = serde_json::from_str(&env).unwrap();
@@ -177,8 +211,8 @@ mod tests {
     }
 
     #[test]
-    fn strong_envelope_opens() {
+    fn strong_envelope_opens_with_prod_floor() {
         let env = seal(PASS, DATA).unwrap();
-        assert_eq!(open(PASS, &env).unwrap(), DATA.to_vec());
+        assert_eq!(open_prod(PASS, &env).unwrap(), DATA.to_vec());
     }
 }

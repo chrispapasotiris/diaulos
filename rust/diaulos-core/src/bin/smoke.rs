@@ -1,6 +1,5 @@
 use diaulos_core::{
-    alarm, beacon, envelope, frame, identity, kdf, lockout, pq, recovery, relay, session, sim,
-    update, vault,
+    alarm, beacon, envelope, frame, identity, lockout, pq, recovery, relay, sim, update, vault,
 };
 
 fn main() {
@@ -43,21 +42,7 @@ fn main() {
         &de.decode(b["pk"].as_str().unwrap()).unwrap(),
         &de.decode(kp["ek"].as_str().unwrap()).unwrap(),
     );
-    let session_key = kdf::derive32(&shared, b"smoke", kdf::INFO_SESSION).unwrap();
     println!("pq handshake: OK");
-
-    let mut sa = session::Session::new(&session_key, b"chat", true).unwrap();
-    let mut sb = session::Session::new(&session_key, b"chat", false).unwrap();
-    let c1 = sa.seal(b"chat", b"ena").unwrap();
-    let c2 = sa.seal(b"chat", b"dyo").unwrap();
-    assert_eq!(sb.open(b"chat", &c1).unwrap(), b"ena".to_vec());
-    assert_eq!(sb.open(b"chat", &c2).unwrap(), b"dyo".to_vec());
-    assert!(sb.open(b"chat", &c1).is_err());
-    let reply = sb.seal(b"chat", b"tria").unwrap();
-    assert_eq!(sa.open(b"chat", &reply).unwrap(), b"tria".to_vec());
-    sa.close();
-    assert!(sa.seal(b"chat", b"x").is_err());
-    println!("session: OK");
 
     let mut v = vault::Vault::new();
     let key = v.db_key().unwrap().to_vec();
@@ -102,21 +87,20 @@ fn main() {
     assert!(update::verify(up["vk"].as_str().unwrap(), &man, "0.3.0").is_err());
     println!("update: OK");
 
-    ratchet_smoke();
+    ratchet_smoke(&shared);
     safe_smoke();
     invite_smoke();
 
     println!("smoke: όλα εντάξει");
 }
 
-pub fn ratchet_smoke() {
+pub fn ratchet_smoke(shared: &[u8]) {
     let signer = diaulos_core::identity::generate().expect("signer");
     let bob = diaulos_core::ratchet::new_identity().expect("identity");
     let bundle = diaulos_core::ratchet::bundle_of(&bob, &signer, 1).expect("bundle");
-    let shared = [21u8; 32];
     let mut a =
-        diaulos_core::ratchet::Ratchet::initiator(&shared, &bundle, &signer.vk).expect("initiator");
-    let mut b = diaulos_core::ratchet::Ratchet::responder(&shared, &bob).expect("responder");
+        diaulos_core::ratchet::Ratchet::initiator(shared, &bundle, &signer.vk).expect("initiator");
+    let mut b = diaulos_core::ratchet::Ratchet::responder(shared, &bob).expect("responder");
     let m0 = a.encrypt(b"miden").expect("e0");
     let m1 = a.encrypt(b"ena").expect("e1");
     assert_eq!(b.decrypt(&m1).expect("d1"), b"ena".to_vec());
