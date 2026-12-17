@@ -1,0 +1,14 @@
+{
+  "name": "diaulos",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "scripts": {
+    "lint": "node scripts/lint.mjs",
+    "test": "node --test tests/*.mjs",
+    "build": "cargo build --manifest-path rust/diaulos-core/Cargo.toml",
+    "smoke": "cargo run --quiet --manifest-path rust/diaulos-core/Cargo.toml --bin smoke",
+    "gates": "bash scripts/gates.sh"
+  }
+}
