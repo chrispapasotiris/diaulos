@@ -30,6 +30,18 @@ for (const f of files) {
   });
 }
 
+const toolchain = existsSync('rust-toolchain.toml') ? readFileSync('rust-toolchain.toml', 'utf8') : '';
+if (toolchain.includes('nightly')) bad.push('rust-toolchain.toml: nightly ενεργοποιεί το τρωτό AVX-512 backend');
+for (const f of files) {
+  const isRust = f.endsWith('.rs');
+  const isCargoCfg = f.startsWith('.cargo/') && f.endsWith('.toml');
+  if (!isRust && !isCargoCfg && f !== 'rust-toolchain.toml') continue;
+  const src = readFileSync(f, 'utf8');
+  if (src.includes('curve25519_dalek_backend')) bad.push(f + ': ρητή επιλογή backend curve25519');
+  if (src.includes('target-cpu=native')) bad.push(f + ': target-cpu=native μπορεί να ενεργοποιήσει AVX-512');
+  if (/impl\s+(log::)?Log\s+for/.test(src)) bad.push(f + ': custom logger, προϋπόθεση του RUSTSEC-2026-0097');
+}
+
 const lic = existsSync('LICENSE') ? readFileSync('LICENSE', 'utf8') : '';
 if (lic.length < 3000) bad.push('LICENSE: ελλιπές κείμενο');
 if (!lic.includes('Required Notice:')) bad.push('LICENSE: λείπει η Required Notice');

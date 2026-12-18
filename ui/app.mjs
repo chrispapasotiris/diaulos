@@ -627,6 +627,35 @@ function renderCaps() {
   }
 }
 
+function radioItems(host) {
+  return Array.from(host.querySelectorAll('[role="radio"]'));
+}
+
+function syncRadio(host) {
+  const items = radioItems(host);
+  if (items.length === 0) return;
+  let idx = items.findIndex((x) => x.getAttribute('aria-checked') === 'true');
+  if (idx < 0) idx = 0;
+  items.forEach((x, i) => { x.tabIndex = i === idx ? 0 : -1; });
+}
+
+function bindRadio(host) {
+  host.addEventListener('keydown', (e) => {
+    const items = radioItems(host);
+    if (items.length === 0) return;
+    const node = e.target.closest('[role="radio"]');
+    const cur = items.indexOf(node);
+    if (cur < 0) return;
+    let next = -1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (cur + 1) % items.length;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (cur - 1 + items.length) % items.length;
+    if (next < 0) return;
+    e.preventDefault();
+    items[next].focus();
+    items[next].click();
+  });
+}
+
 function currentEpoch() {
   return state.alarm.epoch + Math.floor(now() / EPOCH_MS) % 100000;
 }
@@ -675,8 +704,10 @@ function renderPalettes(chat) {
     b.dataset.palette = p.id;
     b.setAttribute('aria-checked', chat.appearance.palette === p.id ? 'true' : 'false');
     b.append(el('span', null, p.label));
+    b.tabIndex = chat.appearance.palette === p.id ? 0 : -1;
     seg.append(b);
   }
+  syncRadio(seg);
   const pal = paletteById(chat.appearance.palette);
   for (const pair of [['chipsIn', 'inColor'], ['chipsOut', 'outColor']]) {
     const host = byId(pair[0]);
@@ -692,8 +723,10 @@ function renderPalettes(chat) {
       chip.style.color = c.hex;
       chip.setAttribute('aria-label', c.name);
       chip.setAttribute('aria-checked', chat.appearance[pair[1]] === c.hex ? 'true' : 'false');
+      chip.tabIndex = chat.appearance[pair[1]] === c.hex ? 0 : -1;
       host.append(chip);
     }
+    syncRadio(host);
   }
 }
 
@@ -712,8 +745,10 @@ function syncChatDrawer() {
     btn.setAttribute('aria-checked', a.bg === b.id ? 'true' : 'false');
     btn.setAttribute('aria-label', b.label);
     btn.append(el('span', null, b.label));
+    btn.tabIndex = a.bg === b.id ? 0 : -1;
     sw.append(btn);
   }
+  syncRadio(sw);
   renderPalettes(chat);
   const cs = getComputedStyle(document.documentElement);
   byId('bubbleIn').value = isHex(a.inColor) ? a.inColor : toHex(cs.getPropertyValue('--surface').trim(), '#1e2328');
@@ -758,8 +793,14 @@ function pickPhoto(target) {
   byId('photoInput').click();
 }
 
+const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+
 function readPhoto(file) {
   return new Promise((resolve, reject) => {
+    if (typeof file.size === 'number' && file.size > MAX_PHOTO_BYTES) { reject(new Error('πολύ μεγάλο αρχείο')); return; }
+    const kind = typeof file.type === 'string' ? file.type : '';
+    if (kind && kind.startsWith('image/') === false) { reject(new Error('δεν είναι εικόνα')); return; }
+    if (kind === 'image/svg+xml') { reject(new Error('μη αποδεκτός τύπος εικόνας')); return; }
     const fr = new FileReader();
     fr.onerror = () => reject(new Error('αποτυχία ανάγνωσης'));
     fr.onload = () => {
@@ -871,6 +912,7 @@ async function init() {
   save();
   applyTheme();
   bindList();
+  for (const id of ['themeSeg', 'paletteSeg', 'chipsIn', 'chipsOut', 'bgSwatches']) bindRadio(byId(id));
   render();
   syncComposer();
   syncGlobalDrawer();

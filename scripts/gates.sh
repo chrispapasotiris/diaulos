@@ -8,6 +8,8 @@ mkdir -p target
 echo "== υγιεινη =="
 node scripts/hygiene.mjs
 node scripts/derive-deps.mjs
+node scripts/history-scan.mjs
+node scripts/sbom.mjs
 
 echo "== fmt =="
 cargo fmt --manifest-path "$MAN" --all
@@ -37,6 +39,7 @@ node scripts/ui-run.mjs
 echo "== επιθεσεις διεπαφης =="
 node scripts/ui-attack.mjs
 echo "== εξαρτησεις =="
+node scripts/advisories.mjs
 if command -v cargo-deny >/dev/null 2>&1; then cargo deny --manifest-path "$MAN" check advisories licenses bans; else echo "cargo-deny λείπει, παράλειψη"; fi
 if command -v cargo-audit >/dev/null 2>&1; then cargo audit --file rust/diaulos-core/Cargo.lock; else echo "cargo-audit λείπει, παράλειψη"; fi
 echo "== build =="
