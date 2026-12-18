@@ -92,7 +92,7 @@ function randomHex(n) {
 }
 
 function blankChat(c) {
-  return { ...c, nickname: '', photo: '', note: '', verified: false, fingerprint: c.fingerprint || '', appearance: { ...DEFAULT_APPEARANCE } };
+  return { ...c, nickname: '', photo: '', note: '', verified: false, fingerprint: c.fingerprint || '', vk: c.vk || '', appearance: { ...DEFAULT_APPEARANCE } };
 }
 
 function defaults() {
@@ -112,6 +112,7 @@ function mergeChat(raw, base) {
     note: sanitizeNote(raw.note),
     verified: raw.verified === true,
     fingerprint: typeof raw.fingerprint === 'string' ? raw.fingerprint : '',
+    vk: typeof raw.vk === 'string' ? raw.vk : '',
     appearance: sanitizeAppearance(raw.appearance)
   };
 }

@@ -10,12 +10,27 @@ export const MAX_RELAY = 512;
 export const MAX_PINNED = 64;
 export const STATE_KEYS = ['theme', 'features', 'profile', 'pinned', 'chats', 'messages', 'alarm', 'relay', 'mediaMode'];
 
+// Το αποτύπωμα του πυρήνα έρχεται σε τέσσερις ομάδες με κενά. Η αποθήκη κρατά
+// την κανονική μορφή των 32 hex, και η εμφάνιση ξαναβάζει τις ομάδες.
+const VK_LEN = 2604;
+
 function isObj(v) {
   return v !== null && typeof v === 'object' && Array.isArray(v) === false;
 }
 
 function hex64(v) {
   return typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+}
+
+function fingerprint(v) {
+  if (typeof v !== 'string') return '';
+  const n = v.toLowerCase().replace(/[^0-9a-f]/g, '');
+  return n.length === 32 ? n : '';
+}
+
+function verifyingKey(v) {
+  if (typeof v !== 'string' || v.length !== VK_LEN) return '';
+  return /^[A-Za-z0-9+/]{2603}=$/.test(v) ? v : '';
 }
 
 function photo(v) {
@@ -29,7 +44,8 @@ function mergeChat(raw, base) {
     photo: photo(raw.photo),
     note: sanitizeNote(raw.note),
     verified: raw.verified === true,
-    fingerprint: typeof raw.fingerprint === 'string' && /^[0-9a-f]{32}$/.test(raw.fingerprint) ? raw.fingerprint : '',
+    fingerprint: fingerprint(raw.fingerprint),
+    vk: verifyingKey(raw.vk),
     appearance: sanitizeAppearance(raw.appearance)
   };
 }
