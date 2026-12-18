@@ -8,6 +8,7 @@ import { FEATURES, GROUPS, sanitizeFeatures } from './core/settings.mjs';
 import { BACKGROUNDS, PALETTES, SIZES, DENSITIES, FONT_PX, PADS, GAPS, DEFAULT_APPEARANCE, sanitizeAppearance, readableOn, hexToRgba, paletteById, displayName, avatarOf, sanitizeNickname, sanitizeNote, isHex } from './core/conversation.mjs';
 import { matches, groups as fpGroups, shortLabel } from './core/verify.mjs';
 import { collectProbes } from './probes.mjs';
+import { sanitizeState, STATE_KEYS } from './core/state.mjs';
 
 const KEY = 'diaulos.ui.v3';
 const HOLD_MS = 420;
@@ -78,20 +79,6 @@ function hexOf(bytes) {
   return s;
 }
 
-async function fingerprintFor(seed) {
-  const data = new TextEncoder().encode('diaulos-preview|' + seed);
-  if (probes.subtleCrypto) {
-    const d = await crypto.subtle.digest('SHA-256', data);
-    return hexOf(new Uint8Array(d).slice(0, 16));
-  }
-  let h = 0x811c9dc5;
-  let out = '';
-  for (let i = 0; i < 32; i += 1) {
-    h = Math.imul(h ^ data[i % data.length] ^ i, 0x01000193) >>> 0;
-    out += (h & 0xff).toString(16).padStart(2, '0');
-  }
-  return out;
-}
 
 function randomHex(n) {
   const a = new Uint8Array(n);
@@ -125,41 +112,83 @@ function mergeChat(raw, base) {
   };
 }
 
-function load() {
-  const base = defaults();
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw === null) return base;
-    const p = JSON.parse(raw);
-    const chats = Array.isArray(p.chats) && p.chats.length > 0
-      ? base.chats.map((b) => {
-          const found = p.chats.find((c) => c.id === b.id);
-          return found ? mergeChat(found, { ...b, lastAt: Number(found.lastAt) || b.lastAt }) : b;
-        })
-      : base.chats;
-    return {
-      theme: ['light', 'dark', 'system'].includes(p.theme) ? p.theme : base.theme,
-      features: sanitizeFeatures(p.features),
-      profile: {
-        name: sanitizeNickname(p.profile && p.profile.name) || 'Εγώ',
-        photo: p.profile && typeof p.profile.photo === 'string' && p.profile.photo.startsWith('data:image/') ? p.profile.photo : ''
-      },
-      pinned: Array.isArray(p.pinned) ? p.pinned : [],
-      chats,
-      messages: Array.isArray(p.messages) ? p.messages.filter((m) => m.chatId !== 'qwen') : [],
-      // το παλιό κανάλι ενημέρωσης δεν υπάρχει πια
-      alarm: {
-        key: p.alarm && typeof p.alarm.key === 'string' && p.alarm.key.length === 64 ? p.alarm.key : base.alarm.key,
-        epoch: p.alarm && Number.isInteger(p.alarm.epoch) ? p.alarm.epoch : 1
-      },
-      relay: Array.isArray(p.relay) ? p.relay : []
-    };
-  } catch {
-    return base;
-  }
+const state = defaults();
+
+function applyInto(target, clean) {
+  for (const k of STATE_KEYS) target[k] = clean[k];
 }
 
-const state = load();
+const VKEY = 'diaulos.vault.v1';
+const IDLE_MS = 300000;
+let vaultKey = null;
+let vaultSalt = null;
+let vaultLast = 0;
+
+function vaultHas() {
+  try { return localStorage.getItem(VKEY) !== null; } catch { return false; }
+}
+function vaultOpen() { return vaultKey !== null; }
+function vaultTouch() { if (vaultKey) vaultLast = now(); }
+function vaultLock() { vaultKey = null; }
+function vaultTick() {
+  if (vaultKey && now() - vaultLast >= IDLE_MS) { vaultLock(); return true; }
+  return false;
+}
+async function vaultWrite(obj) {
+  if (vaultKey === null) return;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, vaultKey, new TextEncoder().encode(JSON.stringify(obj)));
+  localStorage.setItem(VKEY, JSON.stringify({ v: 1, kdf: 'pbkdf2-sha256-600000', salt: hexOf(vaultSalt), iv: hexOf(iv), ct: hexOf(new Uint8Array(ct)) }));
+}
+async function vaultCreate(pass) {
+  vaultSalt = crypto.getRandomValues(new Uint8Array(16));
+  vaultKey = await deriveKey(pass, vaultSalt);
+  vaultLast = now();
+  await vaultWrite({});
+  return {};
+}
+async function vaultUnlock(pass) {
+  const doc = JSON.parse(localStorage.getItem(VKEY));
+  if (doc.v !== 1) throw new Error('άγνωστη μορφή');
+  const salt = unhex(doc.salt);
+  const key = await deriveKey(pass, salt);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unhex(doc.iv) }, key, unhex(doc.ct));
+  vaultSalt = salt;
+  vaultKey = key;
+  vaultLast = now();
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+function vaultWipe() {
+  try { localStorage.removeItem(VKEY); } catch { keepGoing(); }
+  vaultKey = null;
+}
+
+async function ensureVault() {
+  if (probes.subtleCrypto === false || probes.localStorage === false) {
+    showToast('Χωρίς κρυπτογράφηση ή αποθήκευση δεν αποθηκεύεται περιεχόμενο');
+    return;
+  }
+  for (;;) {
+    const exists = vaultHas();
+    const res = await ask({
+      title: exists ? 'Ξεκλείδωμα' : 'Νέα φράση πρόσβασης',
+      text: exists
+        ? 'Το περιεχόμενο είναι κρυπτογραφημένο στη συσκευή. Δώσε τη φράση.'
+        : 'Ό,τι γράφεις κρυπτογραφείται με αυτή τη φράση. Χωρίς αυτή δεν ανακτάται. Τουλάχιστον 12 χαρακτήρες.',
+      input: { label: 'Φράση πρόσβασης', secret: true },
+      ok: exists ? 'Ξεκλείδωμα' : 'Δημιουργία'
+    });
+    if (res === null) { showToast('Κλειδωμένο. Δεν ανοίγει περιεχόμενο.'); continue; }
+    if (exists === false && res.length < 12) { showToast('Χρειάζονται τουλάχιστον 12 χαρακτήρες'); continue; }
+    try {
+      const stored = exists ? await vaultUnlock(res) : await vaultCreate(res);
+      applyInto(state, sanitizeState(stored, defaults()));
+      return;
+    } catch {
+      showToast('Λάθος φράση');
+    }
+  }
+}
 let tab = 'chats';
 let openChatId = null;
 let openSection = null;
@@ -170,7 +199,8 @@ let photoTarget = null;
 let modalResolve = null;
 
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { keepGoing(); }
+  if (vaultOpen() === false) return;
+  vaultWrite(state).catch(() => keepGoing());
 }
 function keepGoing() { /* συνεχίζει χωρίς αποθήκευση */ }
 function chatById(id) { return state.chats.find((c) => c.id === id) || null; }
@@ -284,7 +314,7 @@ function renderList() {
     li.dataset.id = chat.id;
     li.tabIndex = 0;
     li.setAttribute('role', 'button');
-    const shown = state.features.hideNames ? shortLabel(chat.fingerprint) : displayName(chat);
+    const shown = state.features.hideNames ? (chat.fingerprint ? shortLabel(chat.fingerprint) : 'Κρυμμένη επαφή') : displayName(chat);
     li.setAttribute('aria-label', shown + (pinned ? ', καρφιτσωμένη' : ''));
     const av = el('span', 'avatar');
     paintChatAvatar(av, chat, state.features.hideNames);
@@ -356,7 +386,7 @@ function renderThread() {
   }
   const warn = state.features.warnUnverified && chat.verified === false;
   byId('threadBanner').hidden = warn === false;
-  byId('threadBannerText').textContent = 'Η ταυτότητα δεν έχει επαληθευτεί εκτός καναλιού. Σύγκρινε το αποτύπωμα από τις ρυθμίσεις αυτής της συνομιλίας.';
+  byId('threadBannerText').textContent = 'Δεν έχει ανταλλαγεί ταυτότητα με αυτή την επαφή. Δεν υπάρχει αποτύπωμα για σύγκριση μέχρι να γίνει η ζεύξη.';
   syncComposer();
   const sc = byId('threadScroll');
   sc.scrollTop = sc.scrollHeight;
@@ -601,22 +631,24 @@ function currentEpoch() {
   return state.alarm.epoch + Math.floor(now() / EPOCH_MS) % 100000;
 }
 
-function alarmToken() {
+let alarmCache = { epoch: 0, token: '' };
+
+async function refreshAlarm() {
   const e = currentEpoch();
-  let h = 0x811c9dc5;
-  const src = state.alarm.key + '|' + e;
-  let out = '';
-  for (let i = 0; i < 32; i += 1) {
-    h = Math.imul(h ^ src.charCodeAt(i % src.length) ^ i, 0x01000193) >>> 0;
-    out += (h & 0xff).toString(16).padStart(2, '0');
+  if (probes.subtleCrypto === false) { alarmCache = { epoch: e, token: '' }; return; }
+  try {
+    const k = await crypto.subtle.importKey('raw', unhex(state.alarm.key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const sig = await crypto.subtle.sign('HMAC', k, new TextEncoder().encode('DIAULOS-BEACON-v1|' + e));
+    alarmCache = { epoch: e, token: hexOf(new Uint8Array(sig)) };
+  } catch {
+    alarmCache = { epoch: e, token: '' };
   }
-  return { epoch: e, token: out };
 }
 
 function renderStats() {
   const armed = state.features.alarmArmed;
   byId('alarmState').textContent = armed ? 'οπλισμένο' : 'ανενεργό';
-  const a = alarmToken();
+  const a = alarmCache;
   byId('alarmToken').textContent = armed ? a.token.slice(0, 16) + '…' : '—';
   byId('alarmEpoch').textContent = String(a.epoch);
   state.relay = state.relay.filter((r) => now() - r.at < RELAY_TTL);
@@ -701,9 +733,11 @@ function syncChatDrawer() {
     node.classList.add('glyph');
     node.append(icon('i-note'));
   }
-  byId('fpValue').textContent = fpGroups(chat.fingerprint).join(' ');
-  byId('fpState').textContent = chat.notebook === true ? 'τοπικό σημειωματάριο' : (chat.verified ? 'επαληθευμένη' : 'μη επαληθευμένη');
-  byId('fpVerifyBtn').disabled = chat.verified || chat.notebook === true;
+  byId('fpValue').textContent = chat.fingerprint ? fpGroups(chat.fingerprint).join(' ') : '—';
+  byId('fpState').textContent = chat.notebook === true
+    ? 'τοπικό σημειωματάριο'
+    : (chat.fingerprint ? (chat.verified ? 'επαληθευμένη' : 'μη επαληθευμένη') : 'δεν έχει ανταλλαγεί ταυτότητα');
+  byId('fpVerifyBtn').disabled = chat.verified || chat.notebook === true || chat.fingerprint === '';
   byId('chatPinLabel').textContent = state.pinned.includes(chat.id) ? 'Ξεκαρφίτσωμα' : 'Καρφίτσωμα';
   byId('chatClearBtn').disabled = false;
   applyAppearance(chat);
@@ -759,7 +793,7 @@ async function exportBackup() {
   if (probes.subtleCrypto === false) { showToast('Δεν υπάρχει κρυπτογράφηση σε αυτό το περιβάλλον'); return; }
   const res = await ask({ title: 'Εξαγωγή αντιγράφου', text: 'Το αρχείο κρυπτογραφείται με τη φράση που θα δώσεις. Χωρίς αυτή δεν ανοίγει.', input: { label: 'Φράση πρόσβασης', secret: true }, ok: 'Εξαγωγή' });
   if (res === null) return;
-  if (res.length < 8) { showToast('Χρειάζονται τουλάχιστον 8 χαρακτήρες'); return; }
+  if (res.length < 12) { showToast('Χρειάζονται τουλάχιστον 12 χαρακτήρες'); return; }
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveKey(res, salt);
@@ -791,14 +825,13 @@ async function importBackup(file) {
     const key = await deriveKey(res, unhex(doc.salt));
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unhex(doc.iv) }, key, unhex(doc.ct));
     const parsed = JSON.parse(new TextDecoder().decode(pt));
-    const before = JSON.stringify(state);
-    Object.assign(state, parsed.state);
-    for (const c of state.chats) c.appearance = sanitizeAppearance(c.appearance);
+    const before = sanitizeState(state, defaults());
+    applyInto(state, sanitizeState(parsed.state, defaults()));
     save();
     applyTheme();
     render();
     syncGlobalDrawer();
-    showToast('Το αντίγραφο φορτώθηκε', () => { Object.assign(state, JSON.parse(before)); save(); applyTheme(); render(); syncGlobalDrawer(); });
+    showToast('Το αντίγραφο φορτώθηκε', () => { applyInto(state, sanitizeState(before, defaults())); save(); applyTheme(); render(); syncGlobalDrawer(); });
   } catch {
     showToast('Λάθος φράση ή κατεστραμμένο αρχείο');
   }
@@ -815,7 +848,7 @@ async function eraseNow() {
   state.pinned = [];
   state.relay = [];
   state.alarm.epoch += 1;
-  for (const c of state.chats) c.fingerprint = await fingerprintFor(c.id);
+  if (vaultOpen()) await vaultWrite(state);
   save();
   openChatId = null;
   render();
@@ -826,10 +859,15 @@ async function eraseNow() {
 async function init() {
   window.addEventListener('error', (e) => { showToast('Σφάλμα διεπαφής: ' + (e.message || 'άγνωστο')); });
   window.addEventListener('unhandledrejection', (e) => { showToast('Σφάλμα διεπαφής: ' + ((e.reason && e.reason.message) || 'άγνωστο')); });
-  for (const c of state.chats) {
-    c.appearance = sanitizeAppearance(c.appearance);
-    if (!c.fingerprint && c.notebook !== true) c.fingerprint = await fingerprintFor(c.id);
-  }
+  byId('modalOk').addEventListener('click', () => closeModal(byId('modalField').hidden ? true : byId('modalInput').value));
+  byId('modalCancel').addEventListener('click', () => closeModal(null));
+  byId('modalScrim').addEventListener('click', () => closeModal(null));
+  byId('modalInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); closeModal(byId('modalInput').value); }
+  });
+  await ensureVault();
+  for (const c of state.chats) c.appearance = sanitizeAppearance(c.appearance);
+  await refreshAlarm();
   save();
   applyTheme();
   bindList();
@@ -837,6 +875,12 @@ async function init() {
   syncComposer();
   syncGlobalDrawer();
   setInterval(renderStats, 5000);
+  setInterval(() => { refreshAlarm(); }, 30000);
+  setInterval(() => {
+    if (vaultTick() && typeof location !== 'undefined' && typeof location.reload === 'function') location.reload();
+  }, 15000);
+  document.addEventListener('pointerdown', vaultTouch);
+  document.addEventListener('keydown', vaultTouch);
 
   byId('topbar').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-act]');
@@ -1037,12 +1081,6 @@ async function init() {
     if (id !== null) { openChat(id); openDrawer('chat'); }
   });
 
-  byId('modalOk').addEventListener('click', () => closeModal(byId('modalField').hidden ? true : byId('modalInput').value));
-  byId('modalCancel').addEventListener('click', () => closeModal(null));
-  byId('modalScrim').addEventListener('click', () => closeModal(null));
-  byId('modalInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); closeModal(byId('modalInput').value); }
-  });
 
   byId('toastUndo').addEventListener('click', () => {
     const fn = undoFn;

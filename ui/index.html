@@ -119,7 +119,7 @@
         <div class="statline"><span>Τρέχον αναγνωριστικό</span><code id="alarmToken">—</code></div>
         <div class="statline"><span>Εποχή</span><strong id="alarmEpoch">1</strong></div>
         <div class="statline"><span>Ουρά αναμετάδοσης</span><strong id="relayStats">ανενεργή</strong></div>
-        <p class="hint">Το αναγνωριστικό αλλάζει ανά 30 δευτερόλεπτα ώστε τρίτοι να μη συσχετίζουν εκπομπές.</p>
+        <p class="hint">Το αναγνωριστικό είναι HMAC-SHA256 και αλλάζει ανά 30 δευτερόλεπτα. Δεν υπάρχει εκπομπή ακόμη· η ένδειξη δείχνει μόνο την περιστροφή.</p>
       </section>
 
       <section class="group">
@@ -133,7 +133,7 @@
         <button class="action" id="exportBtn" type="button"><svg class="ic"><use href="#i-download"/></svg><span>Εξαγωγή κρυπτογραφημένου αντιγράφου</span></button>
         <button class="action" id="importBtn" type="button"><svg class="ic"><use href="#i-upload"/></svg><span>Εισαγωγή αντιγράφου</span></button>
         <button class="action danger" id="eraseBtn" type="button"><svg class="ic"><use href="#i-key"/></svg><span>Καταστροφή κλειδιού βάσης τώρα</span></button>
-        <p class="hint">Το αντίγραφο του περιηγητή χρησιμοποιεί PBKDF2-SHA256 600000 επαναλήψεις. Στον κόμβο της συσκευής η μορφή είναι Argon2id και δεν είναι εναλλάξιμη.</p>
+        <p class="hint">Ό,τι αποθηκεύεται στον περιηγητή κρυπτογραφείται με PBKDF2-SHA256 600000 επαναλήψεις και AES-GCM, και κλειδώνει μετά από πέντε λεπτά αδράνειας. Το αντίγραφο χρησιμοποιεί την ίδια παραγωγή κλειδιού. Στον κόμβο της συσκευής η μορφή είναι Argon2id και δεν είναι εναλλάξιμη.</p>
       </section>
 
       <section class="group">

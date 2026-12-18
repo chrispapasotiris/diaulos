@@ -127,7 +127,17 @@ try {
   failures.push('το bundle έσκασε: ' + e.message);
 }
 
-await new Promise((r) => setTimeout(r, 120));
+for (let i = 0; i < 120; i += 1) {
+  const modal = elFor('modal');
+  if (modal && modal.hidden === false) {
+    const inp = elFor('modalInput');
+    if (inp) inp.value = 'δοκιμαστική φράση πρόσβασης';
+    dispatch(elFor('modalOk'), 'click', {});
+  }
+  const l = elFor('chatlist');
+  if (l && l.children.length === 1) break;
+  await new Promise((r) => setTimeout(r, 100));
+}
 
 const list = elFor('chatlist');
 const msgs = elFor('msgs');
