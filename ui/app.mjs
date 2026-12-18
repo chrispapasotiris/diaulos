@@ -720,7 +720,7 @@ function renderPalettes(chat) {
       chip.dataset.target = pair[1];
       chip.dataset.hex = c.hex;
       chip.style.backgroundColor = c.hex;
-      chip.style.color = c.hex;
+      chip.style.color = readableOn(c.hex, '#101619', '#f2f6f7');
       chip.setAttribute('aria-label', c.name);
       chip.setAttribute('aria-checked', chat.appearance[pair[1]] === c.hex ? 'true' : 'false');
       chip.tabIndex = chat.appearance[pair[1]] === c.hex ? 0 : -1;
@@ -852,6 +852,9 @@ async function exportBackup() {
 }
 
 function unhex(s) {
+  if (typeof s !== 'string' || s.length === 0 || s.length % 2 !== 0 || /^[0-9a-fA-F]+$/.test(s) === false) {
+    throw new Error('κακό hex');
+  }
   const out = new Uint8Array(s.length / 2);
   for (let i = 0; i < out.length; i += 1) out[i] = Number.parseInt(s.slice(i * 2, i * 2 + 2), 16);
   return out;
@@ -898,8 +901,8 @@ async function eraseNow() {
 }
 
 async function init() {
-  window.addEventListener('error', (e) => { showToast('Σφάλμα διεπαφής: ' + (e.message || 'άγνωστο')); });
-  window.addEventListener('unhandledrejection', (e) => { showToast('Σφάλμα διεπαφής: ' + ((e.reason && e.reason.message) || 'άγνωστο')); });
+  window.addEventListener('error', (e) => { console.error(e && e.message); showToast('Σφάλμα διεπαφής. Η λεπτομέρεια μένει στην κονσόλα.'); });
+  window.addEventListener('unhandledrejection', (e) => { console.error(e && e.reason); showToast('Σφάλμα διεπαφής. Η λεπτομέρεια μένει στην κονσόλα.'); });
   byId('modalOk').addEventListener('click', () => closeModal(byId('modalField').hidden ? true : byId('modalInput').value));
   byId('modalCancel').addEventListener('click', () => closeModal(null));
   byId('modalScrim').addEventListener('click', () => closeModal(null));

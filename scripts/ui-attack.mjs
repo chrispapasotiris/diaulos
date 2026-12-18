@@ -149,6 +149,21 @@ await sleep(300);
 check('αδύναμη φράση δεν παράγει αντίγραφο', env.counters.blobs === blobsBefore);
 env.dispatch(env.elFor('drawerClose'), 'click', {});
 
+const badHex = { kind: 'diaulos-preview-backup-v1', kdf: 'pbkdf2-sha256-600000', salt: 'zz', iv: '00', ct: '00' };
+await feedImport(env, badHex, PASS);
+const toastAfter = env.elFor('toastText').textContent;
+check('κακό hex σε αντίγραφο απορρίπτεται χωρίς κατάρρευση',
+  toastAfter.includes('κατεστραμμένο') && env.elFor('chatlist').children.length === 1);
+
+env.dispatch(env.elFor('chatlist').children[0], 'pointerdown', {});
+env.dispatch(env.elFor('chatlist').children[0], 'pointerup', {});
+env.dispatch(env.elFor('topbar').querySelector('[data-act="menu"]'), 'click', {});
+const chip = env.elFor('chipsIn').children[0];
+check('τα χρώματα παλέτας έχουν ορατή αντίθεση', Boolean(chip) && chip.style.color !== chip.style.backgroundColor);
+env.dispatch(env.elFor('drawerClose'), 'click', {});
+const backAgain = env.elFor('topbar').querySelector('[data-act="back"]');
+if (backAgain) env.dispatch(backAgain, 'click', {});
+
 env.clock.t += 360000;
 for (const it of env.intervals) if (it.ms === 15000) it.fn();
 await sleep(200);
