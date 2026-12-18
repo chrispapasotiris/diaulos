@@ -5,6 +5,10 @@ MAN=rust/diaulos-core/Cargo.toml
 LOG=target/cargo-test.log
 mkdir -p target
 
+echo "== υγιεινη =="
+node scripts/hygiene.mjs
+node scripts/derive-deps.mjs
+
 echo "== fmt =="
 cargo fmt --manifest-path "$MAN" --all
 echo "== fmt check =="
@@ -20,9 +24,6 @@ else
   tail -20 "$LOG"
   exit 1
 fi
-echo "== υγιεινη =="
-node scripts/hygiene.mjs
-node scripts/derive-deps.mjs
 echo "== lint =="
 node scripts/lint.mjs
 echo "== node tests =="
@@ -44,4 +45,6 @@ echo "== topology =="
 cargo run --quiet --manifest-path "$MAN" --bin topology
 echo "== συνθεση =="
 cargo run --quiet --manifest-path "$MAN" --bin compose
+echo "== επιθεσεις =="
+cargo run --quiet --manifest-path "$MAN" --bin redteam
 echo "== πυλες ενταξει =="

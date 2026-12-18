@@ -20,6 +20,16 @@ for (const f of files) {
   });
 }
 
+for (const f of files) {
+  if (!f.endsWith('.rs')) continue;
+  readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
+    if (line.trim().startsWith('//')) return;
+    for (const m of line.matchAll(/b"((?:[^"\\]|\\.)*)"/g)) {
+      if (/[^\x00-\x7F]/.test(m[1])) bad.push(f + ':' + (i + 1) + ' μη ASCII μέσα σε b"..."');
+    }
+  });
+}
+
 const lic = existsSync('LICENSE') ? readFileSync('LICENSE', 'utf8') : '';
 if (lic.length < 3000) bad.push('LICENSE: ελλιπές κείμενο');
 if (!lic.includes('Required Notice:')) bad.push('LICENSE: λείπει η Required Notice');
