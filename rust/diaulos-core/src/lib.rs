@@ -24,4 +24,5 @@ pub mod sim;
 pub mod store;
 pub mod update;
 pub mod vault;
+pub mod wasm;
 pub mod words;

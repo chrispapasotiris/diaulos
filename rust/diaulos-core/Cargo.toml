@@ -26,3 +26,11 @@ x25519-dalek = { version = "2", features = ["static_secrets"] }
 [[bin]]
 name = "smoke"
 path = "src/bin/smoke.rs"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+getrandom = { version = "0.2", features = ["js"] }
+getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+
+[lib]
+crate-type = ["cdylib", "rlib"]

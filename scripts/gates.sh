@@ -12,6 +12,8 @@ node scripts/derive-deps.mjs
 node scripts/history-scan.mjs
 node scripts/sbom.mjs
 
+echo "== wasm =="
+node scripts/build-wasm.mjs
 echo "== fmt =="
 cargo fmt --manifest-path "$MAN" --all
 echo "== fmt check =="
