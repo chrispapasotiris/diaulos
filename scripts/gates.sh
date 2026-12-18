@@ -34,6 +34,8 @@ echo "== ui smoke =="
 node scripts/ui-smoke.mjs
 echo "== ui run =="
 node scripts/ui-run.mjs
+echo "== επιθεσεις διεπαφης =="
+node scripts/ui-attack.mjs
 echo "== εξαρτησεις =="
 if command -v cargo-deny >/dev/null 2>&1; then cargo deny --manifest-path "$MAN" check advisories licenses bans; else echo "cargo-deny λείπει, παράλειψη"; fi
 if command -v cargo-audit >/dev/null 2>&1; then cargo audit --file rust/diaulos-core/Cargo.lock; else echo "cargo-audit λείπει, παράλειψη"; fi
