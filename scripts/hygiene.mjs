@@ -12,6 +12,7 @@ const bad = [];
 
 for (const f of files) {
   if (skip.has(f)) continue;
+  if (!existsSync(f)) { bad.push(f + ': καταγεγραμμένο αλλά λείπει από τον δίσκο'); continue; }
   readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
     if (foreign.test(line)) bad.push(f + ':' + (i + 1) + ' ξένο αλφάβητο');
     if (markers.test(line)) bad.push(f + ':' + (i + 1) + ' δείκτης ημιτελούς');
@@ -21,7 +22,7 @@ for (const f of files) {
 }
 
 for (const f of files) {
-  if (!f.endsWith('.rs')) continue;
+  if (!f.endsWith('.rs') || !existsSync(f)) continue;
   readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
     if (line.trim().startsWith('//')) return;
     for (const m of line.matchAll(/b"((?:[^"\\]|\\.)*)"/g)) {
@@ -36,6 +37,7 @@ for (const f of files) {
   const isRust = f.endsWith('.rs');
   const isCargoCfg = f.startsWith('.cargo/') && f.endsWith('.toml');
   if (!isRust && !isCargoCfg && f !== 'rust-toolchain.toml') continue;
+  if (!existsSync(f)) continue;
   const src = readFileSync(f, 'utf8');
   if (src.includes('curve25519_dalek_backend')) bad.push(f + ': ρητή επιλογή backend curve25519');
   if (src.includes('target-cpu=native')) bad.push(f + ': target-cpu=native μπορεί να ενεργοποιήσει AVX-512');
@@ -49,5 +51,11 @@ for (const j of ['0', 'EOF', 'DIAG.txt']) if (files.includes(j)) bad.push('σκ�
 for (const n of ['rust-toolchain.toml', '.github/workflows/gates.yml', 'deny.toml']) if (!existsSync(n)) bad.push('λείπει: ' + n);
 if (existsSync('rust/diaulos-core/src/session.rs')) bad.push('session.rs επέστρεψε');
 
+const docs = ['PRIVACY.md', 'SECURITY.md', 'THIRD-PARTY.md', 'CHANGELOG.md'];
+for (const d of docs) {
+  if (!existsSync(d)) { bad.push('λείπει τεκμηρίωση: ' + d); continue; }
+  if (readFileSync(d, 'utf8').trim().length < 400) bad.push(d + ': κάτω από 400 χαρακτήρες');
+}
+
 if (bad.length) { for (const b of bad) console.error('hygiene: ' + b); process.exit(1); }
-console.log('hygiene: ' + files.length + ' αρχεία καθαρά');
+console.log('hygiene: ' + files.length + ' αρχεία καθαρά, τεκμηρίωση πλήρης');
