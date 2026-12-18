@@ -2,6 +2,10 @@
 //! Το αναγνωριστικό που μοιράζεσαι είναι το fingerprint του δημόσιου κλειδιού,
 //! όχι μυστικό. Η ανάκληση παράγεται στην εγκατάσταση και μένει στο αντίγραφο,
 //! ώστε χαμένη συσκευή να ακυρώνεται χωρίς διακομιστή και χωρίς email.
+//!
+//! Η επαλήθευση ανάκλησης δεν κρίνει μόνο την υπογραφή. Δέχεται το αναμενόμενο
+//! δημόσιο κλειδί και κατώφλι εποχής, αλλιώς μια παλαιότερη έγκυρη ανάκληση
+//! ξαναπαίζεται και ακυρώνει κλειδί που ήδη αντικαταστάθηκε.
 
 use crate::pq;
 use base64::engine::general_purpose::STANDARD as B64;
@@ -66,10 +70,19 @@ pub fn revocation(id: &Identity, epoch: u64, reason: &str) -> Result<String, Str
     serde_json::to_string(&r).map_err(|e| e.to_string())
 }
 
-pub fn verify_revocation(json: &str) -> bool {
+/// Δέχεται ανάκληση μόνο για το κλειδί που περιμένουμε και μόνο από `min_epoch`
+/// και πάνω. Ο καλών περνά `τελευταία_αποδεκτή_εποχή + 1` ώστε οι επαναλήψεις
+/// να απορρίπτονται. Η εποχή μηδέν δεν είναι έγκυρη.
+pub fn verify_revocation(json: &str, expected_vk: &str, min_epoch: u64) -> bool {
     let Ok(r) = serde_json::from_str::<Revocation>(json) else {
         return false;
     };
+    if expected_vk.is_empty() || r.vk != expected_vk {
+        return false;
+    }
+    if r.epoch == 0 || r.epoch < min_epoch {
+        return false;
+    }
     let msg = statement(&r.vk, r.epoch, &r.reason);
     pq::dsa_verify(&r.vk, &msg, &r.sig)
 }
@@ -99,7 +112,44 @@ mod tests {
     fn revocation_verifies() {
         let id = generate().unwrap();
         let r = revocation(&id, 1, "κλοπή συσκευής").unwrap();
-        assert!(verify_revocation(&r));
+        assert!(verify_revocation(&r, &id.vk, 1));
+    }
+
+    #[test]
+    fn replay_of_older_epoch_rejected() {
+        let id = generate().unwrap();
+        let old = revocation(&id, 1, "κλοπή").unwrap();
+        assert!(verify_revocation(&old, &id.vk, 1));
+        assert!(!verify_revocation(&old, &id.vk, 2));
+    }
+
+    #[test]
+    fn newer_epoch_accepted() {
+        let id = generate().unwrap();
+        let r = revocation(&id, 7, "κλοπή").unwrap();
+        assert!(verify_revocation(&r, &id.vk, 2));
+    }
+
+    #[test]
+    fn zero_epoch_rejected() {
+        let id = generate().unwrap();
+        let r = revocation(&id, 0, "κλοπή").unwrap();
+        assert!(!verify_revocation(&r, &id.vk, 0));
+    }
+
+    #[test]
+    fn foreign_expected_key_rejected() {
+        let a = generate().unwrap();
+        let b = generate().unwrap();
+        let r = revocation(&a, 3, "κλοπή").unwrap();
+        assert!(!verify_revocation(&r, &b.vk, 1));
+    }
+
+    #[test]
+    fn empty_expected_key_rejected() {
+        let id = generate().unwrap();
+        let r = revocation(&id, 3, "κλοπή").unwrap();
+        assert!(!verify_revocation(&r, "", 1));
     }
 
     #[test]
@@ -108,16 +158,16 @@ mod tests {
         let r = revocation(&id, 1, "κλοπή").unwrap();
         let mut v: serde_json::Value = serde_json::from_str(&r).unwrap();
         v["epoch"] = serde_json::json!(2);
-        assert!(!verify_revocation(&v.to_string()));
+        assert!(!verify_revocation(&v.to_string(), &id.vk, 1));
     }
 
     #[test]
-    fn foreign_key_rejected() {
+    fn substituted_key_rejected() {
         let a = generate().unwrap();
         let b = generate().unwrap();
         let r = revocation(&a, 1, "κλοπή").unwrap();
         let mut v: serde_json::Value = serde_json::from_str(&r).unwrap();
         v["vk"] = serde_json::json!(b.vk);
-        assert!(!verify_revocation(&v.to_string()));
+        assert!(!verify_revocation(&v.to_string(), &b.vk, 1));
     }
 }

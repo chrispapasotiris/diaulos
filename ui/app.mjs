@@ -82,9 +82,12 @@ function hexOf(bytes) {
 
 
 function randomHex(n) {
+  const c = typeof crypto !== 'undefined' ? crypto : null;
+  if (c === null || typeof c.getRandomValues !== 'function') {
+    throw new Error('Δεν υπάρχει ασφαλής γεννήτρια τυχαιότητας· η λειτουργία ακυρώνεται.');
+  }
   const a = new Uint8Array(n);
-  if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(a);
-  else for (let i = 0; i < n; i += 1) a[i] = Math.floor(Math.random() * 256);
+  c.getRandomValues(a);
   return hexOf(a);
 }
 
@@ -1160,7 +1163,7 @@ async function init() {
     const text = input.value.trim();
     if (text.length === 0 || openChatId === null) return;
     const at = now();
-    const id = 'm' + at + '-' + Math.random().toString(36).slice(2, 7);
+    const id = 'm' + at + '-' + randomHex(8);
     state.messages.push({ id, chatId: openChatId, dir: 'out', at, text });
     const chat = chatById(openChatId);
     if (chat) chat.lastAt = at;

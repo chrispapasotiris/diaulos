@@ -62,7 +62,7 @@ fn main() {
     assert_eq!(t, tok);
     let id = identity::generate().unwrap();
     let rev = identity::revocation(&id, 1, "κλοπή").unwrap();
-    assert!(identity::verify_revocation(&rev));
+    assert!(identity::verify_revocation(&rev, &id.vk, 1));
     let sig = pq::dsa_sign(&id.sk, b"alarm statement").unwrap();
     let parts = beacon::fragments(&de.decode(&sig).unwrap()).unwrap();
     assert_eq!(
