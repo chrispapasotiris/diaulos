@@ -46,3 +46,23 @@ pub fn core_scrub_jpeg(hex: &str) -> Result<String, JsValue> {
     let clean = crate::media::scrub_jpeg(&raw).map_err(err)?;
     Ok(hex_out(&clean))
 }
+
+/// Μέτρηση κόστους Argon2id με ρητές παραμέτρους, ώστε η επιλογή να γίνεται
+/// με αριθμούς και όχι με υπόθεση για την ταχύτητα του wasm.
+#[wasm_bindgen]
+pub fn core_argon2_hex(
+    pass: &str,
+    salt_hex: &str,
+    m_kib: u32,
+    t: u32,
+    p: u32,
+) -> Result<String, JsValue> {
+    use argon2::{Algorithm, Argon2, Params, PasswordHasher, Version};
+    let salt = hex_in(salt_hex).map_err(err)?;
+    let params = Params::new(m_kib, t, p, Some(32)).map_err(|e| err(e.to_string()))?;
+    let a = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
+    let mut out = [0u8; 32];
+    a.hash_password_into(pass.as_bytes(), &salt, &mut out)
+        .map_err(|e| err(e.to_string()))?;
+    Ok(hex_out(&out))
+}

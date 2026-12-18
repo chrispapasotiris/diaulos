@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 
 try {
-  execFileSync('wasm-pack', ['build', 'rust/diaulos-core', '--dev', '--target', 'no-modules', '--out-dir', '../../ui/wasm'], { stdio: 'pipe' });
+  execFileSync('wasm-pack', ['build', 'rust/diaulos-core', '--release', '--target', 'no-modules', '--out-dir', '../../ui/wasm'], { stdio: 'pipe' });
 } catch (e) {
   console.error('build-wasm: απέτυχε το wasm-pack. ' + (e.stderr ? e.stderr.toString().slice(-400) : e.message));
   process.exit(1);

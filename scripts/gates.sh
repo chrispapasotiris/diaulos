@@ -35,6 +35,7 @@ echo "== node tests =="
 node --test tests/*.mjs
 echo "== build ui =="
 node scripts/build-ui.mjs
+node scripts/embed-core.mjs
 echo "== ui smoke =="
 node scripts/ui-smoke.mjs
 echo "== ui run =="

@@ -71,3 +71,14 @@ test('κακό hex απορρίπτεται από τον πυρήνα', async (
   assert.throws(() => c.core_scrub_jpeg('abc'));
   assert.throws(() => c.core_scrub_jpeg('zzzz'));
 });
+
+test('ο Argon2id είναι ντετερμινιστικός και δεμένος στο salt', async () => {
+  const c = await core();
+  const s1 = '00112233445566778899aabbccddeeff';
+  const s2 = 'ffeeddccbbaa99887766554433221100';
+  const a = c.core_argon2_hex('δοκιμαστική φράση', s1, 19456, 2, 1);
+  assert.equal(a.length, 64);
+  assert.equal(a, c.core_argon2_hex('δοκιμαστική φράση', s1, 19456, 2, 1));
+  assert.notEqual(a, c.core_argon2_hex('δοκιμαστική φράση', s2, 19456, 2, 1));
+});
+
