@@ -178,6 +178,24 @@ fn main() {
     let held = media::scrub_jpeg(&jpeg[..12]).is_err();
     r.check("κομμένη εικόνα απορρίπτεται χωρίς κατάρρευση", held);
 
+    let seed = [7u8; 32];
+    let flat = vec![0x40u8; 4096];
+    let held =
+        *diaulos_core::entropy::mix(&seed, Some(&flat)) == *diaulos_core::entropy::mix(&seed, None);
+    r.check("σταθερός θόρυβος δεν αντικαθιστά το λειτουργικό", held);
+
+    let va: Vec<u8> = (0..4096).map(|i| (i % 251) as u8).collect();
+    let vb: Vec<u8> = va.iter().map(|x| x | 0xFC).collect();
+    let held = *diaulos_core::entropy::extract_lsb(&va) == *diaulos_core::entropy::extract_lsb(&vb);
+    r.check("το προβλέψιμο σήμα στα ψηλά bits απορρίπτεται", held);
+
+    let held = *diaulos_core::entropy::hardened(None) != *diaulos_core::entropy::hardened(None);
+    r.check("κάθε παραγωγή υλικού είναι φρέσκια", held);
+
+    let held = *diaulos_core::entropy::mix(&[1u8; 32], Some(&va))
+        != *diaulos_core::entropy::mix(&[2u8; 32], Some(&va));
+    r.check("ο αισθητήρας δεν εξουδετερώνει το λειτουργικό", held);
+
     println!("redteam: {} επιθέσεις, {} πέρασαν", r.tried, r.broken.len());
     if !r.broken.is_empty() {
         for name in &r.broken {

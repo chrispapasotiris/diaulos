@@ -14,8 +14,6 @@ use crate::pq;
 use crate::ratchet::{self, Bundle, Message, Ratchet};
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
-use rand::rngs::OsRng;
-use rand::RngCore;
 use serde::{Deserialize, Serialize};
 
 const INFO_LINK: &[u8] = b"DIAULOS-LINK-KEY-v1";
@@ -121,9 +119,13 @@ pub fn link_key(shared: &[u8; 32]) -> Result<[u8; 32], String> {
 }
 
 pub fn new_group_secret() -> [u8; 32] {
-    let mut b = [0u8; 32];
-    OsRng.fill_bytes(&mut b);
-    b
+    new_group_secret_with(None)
+}
+
+/// Με προαιρετικό θόρυβο αισθητήρων από το στρώμα συσκευής.
+/// Ο θόρυβος ανακατεύεται, δεν αντικαθιστά το λειτουργικό.
+pub fn new_group_secret_with(noise: Option<&[u8]>) -> [u8; 32] {
+    *crate::entropy::hardened(noise)
 }
 
 pub fn group_key(secret: &[u8; 32], group_id: &str) -> Result<[u8; 32], String> {

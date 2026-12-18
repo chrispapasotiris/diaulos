@@ -4,6 +4,7 @@
 pub mod alarm;
 pub mod beacon;
 pub mod biometric;
+pub mod entropy;
 pub mod envelope;
 pub mod frame;
 pub mod identity;
