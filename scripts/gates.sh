@@ -40,6 +40,7 @@ echo "== επιθεσεις διεπαφης =="
 node scripts/ui-attack.mjs
 echo "== εξαρτησεις =="
 node scripts/advisories.mjs
+node scripts/licenses.mjs
 if command -v cargo-deny >/dev/null 2>&1; then cargo deny --manifest-path "$MAN" check advisories licenses bans; else echo "cargo-deny λείπει, παράλειψη"; fi
 if command -v cargo-audit >/dev/null 2>&1; then cargo audit --file rust/diaulos-core/Cargo.lock; else echo "cargo-audit λείπει, παράλειψη"; fi
 echo "== build =="

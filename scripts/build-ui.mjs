@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 const order = [
   'core/preview.mjs', 'core/caps.mjs', 'core/initials.mjs', 'core/chats.mjs',
-  'core/seed.mjs', 'core/settings.mjs', 'core/conversation.mjs', 'core/state.mjs', 'core/verify.mjs',
+  'core/seed.mjs', 'core/settings.mjs', 'core/conversation.mjs', 'core/media.mjs', 'core/state.mjs', 'core/verify.mjs',
   'probes.mjs', 'app.mjs'
 ];
 

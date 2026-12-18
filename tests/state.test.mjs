@@ -8,7 +8,7 @@ function base() {
   return {
     theme: 'system', features: sanitizeFeatures(null), profile: { name: 'Εγώ', photo: '' },
     pinned: [], chats: [{ id: 'notes', name: 'Σημειωματάριο', role: 'τοπικό', notebook: true, lastAt: 1, nickname: '', photo: '', note: '', verified: false, fingerprint: '', appearance: { ...DEFAULT_APPEARANCE } }],
-    messages: [], alarm: { key: 'a'.repeat(64), epoch: 1 }, relay: []
+    messages: [], alarm: { key: 'a'.repeat(64), epoch: 1 }, relay: [], mediaMode: 'ask'
   };
 }
 
@@ -51,4 +51,9 @@ test('κακό κλειδί συναγερμού αντικαθίσταται', 
   const out = sanitizeState({ alarm: { key: 'zz', epoch: -3 } }, base());
   assert.equal(out.alarm.key, 'a'.repeat(64));
   assert.equal(out.alarm.epoch, 1);
+});
+
+test('άγνωστη τιμή καθαρισμού γυρίζει στο ρώτα', () => {
+  assert.equal(sanitizeState({ mediaMode: 'bogus' }, base()).mediaMode, 'ask');
+  assert.equal(sanitizeState({ mediaMode: 'never' }, base()).mediaMode, 'never');
 });

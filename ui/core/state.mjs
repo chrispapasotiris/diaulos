@@ -2,12 +2,13 @@
 // μη έμπιστη πηγή, γιατί κλειδί __proto__ αλλάζει το πρωτότυπο του στόχου.
 import { sanitizeFeatures } from './settings.mjs';
 import { sanitizeAppearance, sanitizeNickname, sanitizeNote } from './conversation.mjs';
+import { sanitizeMode, DEFAULT_MEDIA_MODE } from './media.mjs';
 
 const THEMES = ['light', 'dark', 'system'];
 export const MAX_MESSAGES = 5000;
 export const MAX_RELAY = 512;
 export const MAX_PINNED = 64;
-export const STATE_KEYS = ['theme', 'features', 'profile', 'pinned', 'chats', 'messages', 'alarm', 'relay'];
+export const STATE_KEYS = ['theme', 'features', 'profile', 'pinned', 'chats', 'messages', 'alarm', 'relay', 'mediaMode'];
 
 function isObj(v) {
   return v !== null && typeof v === 'object' && Array.isArray(v) === false;
@@ -57,6 +58,7 @@ export function sanitizeState(raw, base) {
     : [];
   return {
     theme: THEMES.includes(p.theme) ? p.theme : base.theme,
+    mediaMode: sanitizeMode(p.mediaMode || DEFAULT_MEDIA_MODE),
     features: sanitizeFeatures(p.features),
     profile: { name: sanitizeNickname(isObj(p.profile) ? p.profile.name : '') || 'Εγώ', photo: photo(isObj(p.profile) ? p.profile.photo : '') },
     pinned,

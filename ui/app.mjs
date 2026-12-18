@@ -9,6 +9,7 @@ import { BACKGROUNDS, PALETTES, SIZES, DENSITIES, FONT_PX, PADS, GAPS, DEFAULT_A
 import { matches, groups as fpGroups, shortLabel } from './core/verify.mjs';
 import { collectProbes } from './probes.mjs';
 import { sanitizeState, STATE_KEYS } from './core/state.mjs';
+import { sanitizeMode } from './core/media.mjs';
 
 const KEY = 'diaulos.ui.v3';
 const HOLD_MS = 420;
@@ -95,7 +96,7 @@ function defaults() {
   const t = now();
   return {
     theme: 'system', features: sanitizeFeatures(null), profile: { name: 'Εγώ', photo: '' },
-    pinned: [], chats: seedChats(t).map(blankChat), messages: [],
+    pinned: [], chats: seedChats(t).map(blankChat), messages: [], mediaMode: 'ask',
     alarm: { key: randomHex(32), epoch: 1 }, relay: []
   };
 }
@@ -684,7 +685,17 @@ function renderStats() {
   byId('relayStats').textContent = state.features.relayEnabled ? state.relay.length + ' πλαίσια' : 'ανενεργή';
 }
 
+function syncMediaSeg() {
+  const seg = byId('mediaSeg');
+  for (const b of seg.querySelectorAll('.seg-btn')) {
+    const on = b.dataset.mediaValue === state.mediaMode;
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+    b.tabIndex = on ? 0 : -1;
+  }
+}
+
 function syncGlobalDrawer() {
+  syncMediaSeg();
   renderFeatures();
   syncAccordions();
   renderCaps();
@@ -915,7 +926,7 @@ async function init() {
   save();
   applyTheme();
   bindList();
-  for (const id of ['themeSeg', 'paletteSeg', 'chipsIn', 'chipsOut', 'bgSwatches']) bindRadio(byId(id));
+  for (const id of ['themeSeg', 'mediaSeg', 'paletteSeg', 'chipsIn', 'chipsOut', 'bgSwatches']) bindRadio(byId(id));
   render();
   syncComposer();
   syncGlobalDrawer();
@@ -950,6 +961,14 @@ async function init() {
     save();
     applyTheme();
     syncChatDrawer();
+  });
+
+  byId('mediaSeg').addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (btn === null) return;
+    state.mediaMode = sanitizeMode(btn.dataset.mediaValue);
+    save();
+    syncMediaSeg();
   });
 
   byId('globalBody').addEventListener('click', (e) => {

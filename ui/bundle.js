@@ -328,16 +328,60 @@ function sanitizeNote(v) {
   return String(v ?? '').trim().slice(0, 240);
 }
 
+/* --- core/media.mjs --- */
+// Καθαρή πολιτική καθαρισμού metadata. Η αφαίρεση γίνεται στον πυρήνα.
+// Εδώ αποφασίζεται μόνο αν ρωτά, αν καθαρίζει πάντα, ή ποτέ.
+const MEDIA_MODES = ['ask', 'always', 'never'];
+const DEFAULT_MEDIA_MODE = 'ask';
+const MAX_ATTACH_BYTES = 32 * 1024 * 1024;
+
+const STRIP_CATEGORIES = [
+  'Τοποθεσία GPS',
+  'Ημερομηνία λήψης',
+  'Κατασκευαστής και μοντέλο',
+  'Λογισμικό επεξεργασίας',
+  'Σχόλια και IPTC',
+  'Προφίλ χρώματος ICC',
+  'Χρόνοι δημιουργίας βίντεο'
+];
+
+function sanitizeMode(v) {
+  return MEDIA_MODES.includes(v) ? v : DEFAULT_MEDIA_MODE;
+}
+
+function kindOf(mime) {
+  if (typeof mime !== 'string') return 'other';
+  if (mime.startsWith('image/')) return 'image';
+  if (mime.startsWith('video/')) return 'video';
+  return 'other';
+}
+
+function needsConfirm(mode, kind) {
+  return sanitizeMode(mode) === 'ask' && (kind === 'image' || kind === 'video');
+}
+
+function shouldScrub(mode, choice) {
+  const m = sanitizeMode(mode);
+  if (m === 'always') return true;
+  if (m === 'never') return false;
+  return choice === true;
+}
+
+function sizeOk(bytes) {
+  return Number.isFinite(bytes) && bytes > 0 && bytes <= MAX_ATTACH_BYTES;
+}
+
 /* --- core/state.mjs --- */
 // Καθαρή λογική: επικύρωση κατάστασης με whitelist. Ποτέ Object.assign από
 // μη έμπιστη πηγή, γιατί κλειδί __proto__ αλλάζει το πρωτότυπο του στόχου.
+
 
 
 const THEMES = ['light', 'dark', 'system'];
 const MAX_MESSAGES = 5000;
 const MAX_RELAY = 512;
 const MAX_PINNED = 64;
-const STATE_KEYS = ['theme', 'features', 'profile', 'pinned', 'chats', 'messages', 'alarm', 'relay'];
+const STATE_KEYS = ['theme', 'features', 'profile', 'pinned', 'chats', 'messages', 'alarm', 'relay', 'mediaMode'];
 
 function isObj(v) {
   return v !== null && typeof v === 'object' && Array.isArray(v) === false;
@@ -387,6 +431,7 @@ function sanitizeState(raw, base) {
     : [];
   return {
     theme: THEMES.includes(p.theme) ? p.theme : base.theme,
+    mediaMode: sanitizeMode(p.mediaMode || DEFAULT_MEDIA_MODE),
     features: sanitizeFeatures(p.features),
     profile: { name: sanitizeNickname(isObj(p.profile) ? p.profile.name : '') || 'Εγώ', photo: photo(isObj(p.profile) ? p.profile.photo : '') },
     pinned,
@@ -494,6 +539,7 @@ const fpGroups = groups;
 
 
 
+
 const KEY = 'diaulos.ui.v3';
 const HOLD_MS = 420;
 const MOVE_TOL = 10;
@@ -579,7 +625,7 @@ function defaults() {
   const t = now();
   return {
     theme: 'system', features: sanitizeFeatures(null), profile: { name: 'Εγώ', photo: '' },
-    pinned: [], chats: seedChats(t).map(blankChat), messages: [],
+    pinned: [], chats: seedChats(t).map(blankChat), messages: [], mediaMode: 'ask',
     alarm: { key: randomHex(32), epoch: 1 }, relay: []
   };
 }
@@ -1168,7 +1214,17 @@ function renderStats() {
   byId('relayStats').textContent = state.features.relayEnabled ? state.relay.length + ' πλαίσια' : 'ανενεργή';
 }
 
+function syncMediaSeg() {
+  const seg = byId('mediaSeg');
+  for (const b of seg.querySelectorAll('.seg-btn')) {
+    const on = b.dataset.mediaValue === state.mediaMode;
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+    b.tabIndex = on ? 0 : -1;
+  }
+}
+
 function syncGlobalDrawer() {
+  syncMediaSeg();
   renderFeatures();
   syncAccordions();
   renderCaps();
@@ -1399,7 +1455,7 @@ async function init() {
   save();
   applyTheme();
   bindList();
-  for (const id of ['themeSeg', 'paletteSeg', 'chipsIn', 'chipsOut', 'bgSwatches']) bindRadio(byId(id));
+  for (const id of ['themeSeg', 'mediaSeg', 'paletteSeg', 'chipsIn', 'chipsOut', 'bgSwatches']) bindRadio(byId(id));
   render();
   syncComposer();
   syncGlobalDrawer();
@@ -1434,6 +1490,14 @@ async function init() {
     save();
     applyTheme();
     syncChatDrawer();
+  });
+
+  byId('mediaSeg').addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (btn === null) return;
+    state.mediaMode = sanitizeMode(btn.dataset.mediaValue);
+    save();
+    syncMediaSeg();
   });
 
   byId('globalBody').addEventListener('click', (e) => {
