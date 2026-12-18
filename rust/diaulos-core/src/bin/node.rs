@@ -1,5 +1,6 @@
 //! Headless κόμβος τοπικού δικτύου. Μόνο ιδιωτικές διευθύνσεις.
-//! Χρήση: node --bind 192.168.1.5:45100 --peer 192.168.1.6:45100
+//! Το κλειδί ομάδας δίνεται σε hex 64 χαρακτήρων και προέρχεται από τη ζεύξη.
+//! Χρήση: node --bind 192.168.1.5:45100 --peer 192.168.1.6:45100 --key <64 hex>
 
 use diaulos_core::lan::LanNode;
 use std::net::SocketAddr;
@@ -25,7 +26,7 @@ fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-fn parse(s: &str) -> SocketAddr {
+fn parse_addr(s: &str) -> SocketAddr {
     match s.parse() {
         Ok(a) => a,
         Err(e) => {
@@ -35,10 +36,33 @@ fn parse(s: &str) -> SocketAddr {
     }
 }
 
+fn parse_key(s: &str) -> [u8; 32] {
+    if s.len() != 64 {
+        eprintln!("node: το κλειδί ομάδας θέλει 64 hex χαρακτήρες");
+        std::process::exit(1);
+    }
+    let mut k = [0u8; 32];
+    for i in 0..32 {
+        match u8::from_str_radix(&s[i * 2..i * 2 + 2], 16) {
+            Ok(b) => k[i] = b,
+            Err(_) => {
+                eprintln!("node: κακό hex στο κλειδί");
+                std::process::exit(1);
+            }
+        }
+    }
+    k
+}
+
 fn main() {
-    let bind = parse(&arg("--bind", "127.0.0.1:45100"));
+    let bind = parse_addr(&arg("--bind", "127.0.0.1:45100"));
     let peer = arg("--peer", "");
-    let mut node = match LanNode::bind(bind) {
+    let key = arg("--key", "");
+    if key.is_empty() {
+        eprintln!("node: λείπει --key, δεν υπάρχει ανώνυμη είσοδος στο δίκτυο");
+        std::process::exit(1);
+    }
+    let mut node = match LanNode::bind(bind, parse_key(&key)) {
         Ok(n) => n,
         Err(e) => {
             eprintln!("node: {e}");
@@ -46,7 +70,7 @@ fn main() {
         }
     };
     if !peer.is_empty() {
-        if let Err(e) = node.add_peer(parse(&peer)) {
+        if let Err(e) = node.add_peer(parse_addr(&peer)) {
             eprintln!("node: {e}");
             std::process::exit(1);
         }

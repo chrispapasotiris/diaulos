@@ -1,12 +1,14 @@
-//! Τρέχει πραγματική τοπολογία τριών κόμβων σε loopback, χωρίς root.
+//! Πραγματική τοπολογία τριών κόμβων σε loopback, χωρίς root.
 //! Ο πρώτος στέλνει, ο δεύτερος προωθεί, ο τρίτος παραλαμβάνει.
 
 use diaulos_core::lan::LanNode;
 use std::net::SocketAddr;
 
+const KEY: [u8; 32] = [7u8; 32];
+
 fn loop_node() -> LanNode {
     let a: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    LanNode::bind(a).expect("bind")
+    LanNode::bind(a, KEY).expect("bind")
 }
 
 fn main() {
@@ -24,8 +26,7 @@ fn main() {
 
     let sizes = [40usize, 300, 900, 1500, 4000];
     for (i, size) in sizes.iter().enumerate() {
-        let payload = vec![(i as u8) + 1; *size];
-        a.send(&payload).expect("send");
+        a.send(&vec![(i as u8) + 1; *size]).expect("send");
     }
 
     let mut got: Vec<Vec<u8>> = Vec::new();
@@ -38,7 +39,6 @@ fn main() {
         }
     }
 
-    let sa = a.stats();
     let sb = b.stats();
     let sc = c.stats();
     println!(
@@ -47,17 +47,17 @@ fn main() {
         got.len()
     );
     println!(
-        "topology: κόμβος Β προώθησε {} πλαίσια, απέριψε {}",
+        "topology: Β προώθησε {} πλαίσια, απέριψε {}",
         sb.forwarded, sb.dropped
     );
     println!(
-        "topology: κόμβος Γ ολοκλήρωσε {} μηνύματα, απέριψε {}",
+        "topology: Γ ολοκλήρωσε {}, απέριψε {}",
         sc.completed, sc.dropped
     );
-    assert_eq!(got.len(), sizes.len(), "δεν έφτασαν όλα τα μηνύματα");
+    assert_eq!(got.len(), sizes.len(), "δεν έφτασαν όλα");
     for (i, size) in sizes.iter().enumerate() {
-        assert_eq!(got[i].len(), *size, "λάθος μήκος στο μήνυμα {i}");
+        assert_eq!(got[i].len(), *size, "λάθος μήκος στο {i}");
     }
-    assert_eq!(sa.completed, 0, "ο αποστολέας πήρε το δικό του μήνυμα");
+    assert_eq!(a.stats().completed, 0);
     println!("topology: όλα εντάξει");
 }

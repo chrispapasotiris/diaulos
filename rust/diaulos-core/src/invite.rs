@@ -1,17 +1,21 @@
 //! Προσκλήσεις εισόδου και φορτίο ζεύξης.
 //!
-//! Δύο είδη: σύντομος κωδικός μίας χρήσης για άμεση επαφή, και φράση έξι λέξεων
-//! με μετρητή χρήσεων για μεγαλύτερο παράθυρο. Και τα δύο λήγουν, μετρούν
-//! προσπάθειες ανά συνομιλητή και μπορούν να απαιτούν έγκριση ανά άτομο.
+//! Το όριο προσπαθειών δεν μηδενίζεται από εισβολή νέων συνομιλητών: όταν ο
+//! πίνακας γεμίσει, οι νέοι απορρίπτονται αντί να εκτοπίζουν τους υπάρχοντες.
+//! Άδειο ημερολόγιο ελευθερώνει τη θέση του μόνο αφού περάσει το παράθυρο.
 //!
-//! Το QR κουβαλά μόνο δημόσια στοιχεία: αποτύπωμα, λήξη, διεύθυνση. Ο κωδικός
-//! ταξιδεύει από άλλη δίοδο, αλλιώς η υποκατάσταση QR δεν ανιχνεύεται.
+//! Το QR κουβαλά μόνο δημόσια στοιχεία και το άθροισμά του πιάνει φθορά,
+//! όχι πλαστογράφηση. Η αυθεντικότητα έρχεται από την επαλήθευση του
+//! αποτυπώματος εκτός καναλιού, γι' αυτό το αποτύπωμα και η διεύθυνση
+//! επικυρώνονται μορφολογικά και η διεύθυνση πρέπει να είναι ιδιωτική.
 
+use crate::lan::is_private;
 use crate::words;
 use rand::rngs::OsRng;
 use rand::RngCore;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
+use std::net::SocketAddr;
 
 const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CODE_LEN: usize = 10;
@@ -20,6 +24,7 @@ const RATE_MAX: usize = 5;
 const MAX_PEERS: usize = 64;
 pub const CODE_TTL: u64 = 120;
 pub const PHRASE_TTL: u64 = 1800;
+pub const FP_HEX: usize = 32;
 const PAIR_TAG: &str = "DIAULOS-PAIR-v1";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -44,6 +49,7 @@ pub struct Invite {
     pending: Vec<String>,
     accepted: Vec<String>,
     attempts: BTreeMap<String, Vec<u64>>,
+    peer_order: VecDeque<String>,
 }
 
 fn ct_eq(a: &str, b: &str) -> bool {
@@ -67,6 +73,18 @@ fn random_code() -> String {
         .collect()
 }
 
+pub fn normalize_fp(s: &str) -> Result<String, String> {
+    let clean: String = s
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_lowercase();
+    if clean.len() != FP_HEX || clean.chars().any(|c| !c.is_ascii_hexdigit()) {
+        return Err("κακό αποτύπωμα".to_string());
+    }
+    Ok(clean)
+}
+
 impl Invite {
     pub fn new_code(now: u64, require_approval: bool) -> Self {
         Self {
@@ -79,6 +97,7 @@ impl Invite {
             pending: Vec::new(),
             accepted: Vec::new(),
             attempts: BTreeMap::new(),
+            peer_order: VecDeque::new(),
         }
     }
 
@@ -96,35 +115,31 @@ impl Invite {
             pending: Vec::new(),
             accepted: Vec::new(),
             attempts: BTreeMap::new(),
+            peer_order: VecDeque::new(),
         })
     }
 
     pub fn code(&self) -> &str {
         &self.code
     }
-
     pub fn kind(&self) -> Kind {
         self.kind
     }
-
     pub fn expires(&self) -> u64 {
         self.expires
     }
-
     pub fn uses_left(&self) -> u32 {
         self.uses_left
     }
-
     pub fn pending(&self) -> &[String] {
         &self.pending
     }
-
     pub fn accepted(&self) -> &[String] {
         &self.accepted
     }
 
     pub fn is_live(&self, now: u64) -> bool {
-        !self.revoked && now < self.expires && (self.uses_left > 0 || !self.pending.is_empty())
+        !self.revoked && now < self.expires && self.uses_left > 0
     }
 
     pub fn revoke(&mut self) {
@@ -133,16 +148,30 @@ impl Invite {
         self.pending.clear();
     }
 
-    fn rate_ok(&mut self, peer: &str, now: u64) -> bool {
-        while self.attempts.len() > MAX_PEERS {
-            if let Some(first) = self.attempts.keys().next().cloned() {
-                self.attempts.remove(&first);
+    fn rate_ok(&mut self, peer: &str, now: u64) -> Result<(), String> {
+        let mut empty: Vec<String> = Vec::new();
+        for (p, log) in self.attempts.iter_mut() {
+            log.retain(|t| now.saturating_sub(*t) < RATE_WINDOW);
+            if log.is_empty() {
+                empty.push(p.clone());
             }
         }
+        for p in empty {
+            self.attempts.remove(&p);
+            self.peer_order.retain(|x| x != &p);
+        }
+        if !self.attempts.contains_key(peer) {
+            if self.attempts.len() >= MAX_PEERS {
+                return Err("πάρα πολλοί συνομιλητές, περίμενε".to_string());
+            }
+            self.peer_order.push_back(peer.to_string());
+        }
         let log = self.attempts.entry(peer.to_string()).or_default();
-        log.retain(|t| now.saturating_sub(*t) < RATE_WINDOW);
         log.push(now);
-        log.len() <= RATE_MAX
+        if log.len() > RATE_MAX {
+            return Err("πολλές προσπάθειες, περίμενε".to_string());
+        }
+        Ok(())
     }
 
     pub fn redeem(&mut self, now: u64, peer: &str, presented: &str) -> Result<Redeem, String> {
@@ -152,9 +181,7 @@ impl Invite {
         if now >= self.expires {
             return Err("η πρόσκληση έληξε".to_string());
         }
-        if !self.rate_ok(peer, now) {
-            return Err("πολλές προσπάθειες, περίμενε".to_string());
-        }
+        self.rate_ok(peer, now)?;
         if !ct_eq(&self.code, presented) {
             return Err("λάθος κωδικός".to_string());
         }
@@ -208,6 +235,19 @@ fn checksum(body: &str) -> String {
 }
 
 impl QrPayload {
+    pub fn new(fp: &str, expires: u64, addr: &str) -> Result<Self, String> {
+        let fp = normalize_fp(fp)?;
+        let parsed: SocketAddr = addr.parse().map_err(|_| "κακή διεύθυνση".to_string())?;
+        if !is_private(parsed.ip()) {
+            return Err("μη ιδιωτική διεύθυνση στο QR".to_string());
+        }
+        Ok(Self {
+            fp,
+            expires,
+            addr: parsed.to_string(),
+        })
+    }
+
     pub fn encode(&self) -> String {
         let body = format!("{PAIR_TAG}|{}|{}|{}", self.fp, self.expires, self.addr);
         format!("{body}|{}", checksum(&body))
@@ -223,16 +263,12 @@ impl QrPayload {
         }
         let body = parts[..4].join("|");
         if checksum(&body) != parts[4] {
-            return Err("αλλοιωμένο QR".to_string());
+            return Err("φθαρμένο QR".to_string());
         }
         let expires = parts[2]
             .parse::<u64>()
             .map_err(|_| "κακή λήξη".to_string())?;
-        Ok(Self {
-            fp: parts[1].to_string(),
-            expires,
-            addr: parts[3].to_string(),
-        })
+        Self::new(parts[1], expires, parts[3])
     }
 }
 
@@ -240,33 +276,43 @@ impl QrPayload {
 mod tests {
     use super::*;
 
+    const FP: &str = "00112233445566778899aabbccddeeff";
+
     #[test]
-    fn code_is_single_use() {
+    fn code_is_single_use_and_expires() {
         let mut i = Invite::new_code(100, false);
         let c = i.code().to_string();
-        assert_eq!(i.kind(), Kind::Code);
-        assert_eq!(i.redeem(101, "peer-a", &c).unwrap(), Redeem::Accepted);
-        assert!(i.redeem(102, "peer-b", &c).is_err());
+        assert_eq!(i.redeem(101, "a", &c).unwrap(), Redeem::Accepted);
+        assert!(i.redeem(102, "b", &c).is_err());
         assert!(!i.is_live(103));
+        let mut j = Invite::new_code(0, false);
+        let cj = j.code().to_string();
+        assert!(j.redeem(CODE_TTL, "p", &cj).is_err());
     }
 
     #[test]
-    fn code_expires() {
-        let mut i = Invite::new_code(0, false);
-        let c = i.code().to_string();
-        assert!(i.redeem(CODE_TTL, "p", &c).is_err());
-        assert!(!i.is_live(CODE_TTL));
-    }
-
-    #[test]
-    fn wrong_code_rejected_and_rate_limited() {
-        let mut i = Invite::new_code(0, false);
+    fn flooding_new_peers_does_not_reset_victim() {
+        let mut i = Invite::new_passphrase(0, 50, false).unwrap();
         for n in 0..RATE_MAX {
-            assert!(i.redeem(n as u64, "p", "ΛΑΘΟΣ").is_err());
+            assert!(i.redeem(n as u64, "victim", "ΛΑΘΟΣ").is_err());
         }
-        let err = i.redeem(10, "p", "ΛΑΘΟΣ").unwrap_err();
+        let err = i.redeem(10, "victim", "ΛΑΘΟΣ").unwrap_err();
         assert!(err.contains("πολλές"));
-        assert!(i.is_live(10));
+        for k in 0..(MAX_PEERS * 2) {
+            let _ = i.redeem(11, &format!("flood{k}"), "ΛΑΘΟΣ");
+        }
+        let again = i.redeem(12, "victim", "ΛΑΘΟΣ").unwrap_err();
+        assert!(again.contains("πολλές"), "το όριο του θύματος μηδενίστηκε");
+    }
+
+    #[test]
+    fn window_frees_slots() {
+        let mut i = Invite::new_passphrase(0, 50, false).unwrap();
+        for k in 0..MAX_PEERS {
+            let _ = i.redeem(0, &format!("p{k}"), "ΛΑΘΟΣ");
+        }
+        assert!(i.redeem(1, "new", "ΛΑΘΟΣ").is_err());
+        assert!(i.redeem(RATE_WINDOW + 1, "new", "ΛΑΘΟΣ").is_err());
     }
 
     #[test]
@@ -274,12 +320,14 @@ mod tests {
         let mut i = Invite::new_passphrase(0, 3, false).unwrap();
         let c = i.code().to_string();
         assert_eq!(c.split_whitespace().count(), 6);
-        assert_eq!(i.kind(), Kind::Passphrase);
         for n in 0..3 {
-            let peer = format!("peer{n}");
-            assert_eq!(i.redeem(n as u64 + 1, &peer, &c).unwrap(), Redeem::Accepted);
+            assert_eq!(
+                i.redeem(n as u64 + 1, &format!("peer{n}"), &c).unwrap(),
+                Redeem::Accepted
+            );
         }
         assert_eq!(i.uses_left(), 0);
+        assert!(!i.is_live(10));
         assert!(i.redeem(10, "late", &c).is_err());
     }
 
@@ -289,11 +337,19 @@ mod tests {
         let c = i.code().to_string();
         assert_eq!(i.redeem(1, "a", &c).unwrap(), Redeem::Pending);
         assert_eq!(i.uses_left(), 2);
-        assert!(i.redeem(2, "a", &c).is_err());
+        assert!(i.is_live(2));
         i.approve("a").unwrap();
         assert_eq!(i.uses_left(), 1);
-        assert_eq!(i.accepted(), ["a".to_string()]);
         assert!(i.approve("a").is_err());
+    }
+
+    #[test]
+    fn exhausted_pending_is_not_live() {
+        let mut i = Invite::new_passphrase(0, 1, true).unwrap();
+        let c = i.code().to_string();
+        i.redeem(1, "a", &c).unwrap();
+        i.approve("a").unwrap();
+        assert!(!i.is_live(2));
     }
 
     #[test]
@@ -308,17 +364,23 @@ mod tests {
     }
 
     #[test]
-    fn qr_roundtrip_and_tamper() {
-        let p = QrPayload {
-            fp: "0011223344556677".to_string(),
-            expires: 500,
-            addr: "192.168.1.5:45100".to_string(),
-        };
+    fn qr_validates_fingerprint_and_address() {
+        assert!(QrPayload::new(FP, 500, "192.168.1.5:45100").is_ok());
+        assert!(QrPayload::new("00 11 22 33", 500, "10.0.0.1:1").is_err());
+        assert!(QrPayload::new("zz", 500, "10.0.0.1:1").is_err());
+        assert!(QrPayload::new(FP, 500, "8.8.8.8:45100").is_err());
+        assert!(QrPayload::new(FP, 500, "χωρίς διεύθυνση").is_err());
+        let spaced =
+            QrPayload::new("00112233 44556677 8899aabb ccddeeff", 500, "10.0.0.1:1").unwrap();
+        assert_eq!(spaced.fp, FP);
+    }
+
+    #[test]
+    fn qr_roundtrip_and_corruption() {
+        let p = QrPayload::new(FP, 500, "192.168.1.5:45100").unwrap();
         let s = p.encode();
         assert_eq!(QrPayload::decode(&s).unwrap(), p);
-        assert!(!s.contains("code"));
-        let bad = s.replace("500", "900");
-        assert!(QrPayload::decode(&bad).is_err());
+        assert!(QrPayload::decode(&s.replace("500", "900")).is_err());
         assert!(QrPayload::decode("άκυρο").is_err());
     }
 

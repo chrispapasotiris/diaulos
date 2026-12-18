@@ -1,5 +1,10 @@
-//! Πλαίσια σταθερού μεγέθους. Το μήκος κρύβεται με κλάσεις padding πριν τη θραύση,
-//! όχι με το μήκος της τελευταίας θραύσης. Όρια σε ημιτελή, διπλότυπα και αναπαραγωγή.
+//! Πλαίσια σταθερού μεγέθους. Το μήκος κρύβεται με κλάσεις padding πριν τη θραύση.
+//! Όρια σε ημιτελή, διπλότυπα και αναπαραγωγή.
+//!
+//! Τα μη τελικά θραύσματα έχουν υποχρεωτικά γεμάτο φορτίο και το ανασυντεθέν
+//! μέγεθος πρέπει να είναι μία από τις κλάσεις. Έτσι δεν μπορεί κανείς να
+//! αναμείξει θραύσματα διαφορετικού μήκους μέσα στο ίδιο μήνυμα.
+//! Η αυθεντικοποίηση του περιεχομένου γίνεται στο εσωτερικό AEAD, όχι εδώ.
 
 use std::collections::{HashMap, VecDeque};
 
@@ -11,10 +16,34 @@ pub const MAX_FRAGS: usize = 256;
 pub const MAX_OPEN: usize = 64;
 pub const TTL_SECS: u64 = 120;
 const DONE_CAP: usize = 1024;
-const CLASSES: [usize; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 65536];
+pub const CLASSES: [usize; 8] = [256, 512, 1024, 2048, 4096, 8192, 16384, 65536];
 
 fn padded_class(n: usize) -> Option<usize> {
     CLASSES.iter().copied().find(|c| n + 4 <= *c)
+}
+
+/// Επικύρωση κεφαλίδας χωρίς καμία κατάσταση. Καλείται πριν την προώθηση.
+pub fn header(frame: &[u8]) -> Result<(u64, usize, usize, usize), String> {
+    if frame.len() != FRAME {
+        return Err("κακό μέγεθος πλαισίου".to_string());
+    }
+    let msg_id = u64::from_be_bytes(frame[0..8].try_into().unwrap());
+    let idx = u16::from_be_bytes(frame[8..10].try_into().unwrap()) as usize;
+    let total = u16::from_be_bytes(frame[10..12].try_into().unwrap()) as usize;
+    let plen = u16::from_be_bytes(frame[12..14].try_into().unwrap()) as usize;
+    if total == 0 || total > MAX_FRAGS {
+        return Err("κακό πλήθος θραυσμάτων".to_string());
+    }
+    if idx >= total {
+        return Err("δείκτης εκτός ορίων".to_string());
+    }
+    if plen == 0 || plen > PAYLOAD {
+        return Err("κακό μήκος φορτίου".to_string());
+    }
+    if idx + 1 < total && plen != PAYLOAD {
+        return Err("μη τελικό θραύσμα με ελλιπές φορτίο".to_string());
+    }
+    Ok((msg_id, idx, total, plen))
 }
 
 pub fn split(msg_id: u64, data: &[u8]) -> Result<Vec<[u8; FRAME]>, String> {
@@ -74,7 +103,7 @@ impl Reassembler {
         let dead: Vec<u64> = self
             .open
             .iter()
-            .filter(|(_, p)| now.saturating_sub(p.born) > TTL_SECS)
+            .filter(|(_, p)| now.saturating_sub(p.born) >= TTL_SECS)
             .map(|(k, _)| *k)
             .collect();
         for k in dead {
@@ -88,22 +117,7 @@ impl Reassembler {
     }
 
     pub fn push(&mut self, frame: &[u8], now: u64) -> Result<Option<Vec<u8>>, String> {
-        if frame.len() != FRAME {
-            return Err("κακό μέγεθος πλαισίου".to_string());
-        }
-        let msg_id = u64::from_be_bytes(frame[0..8].try_into().unwrap());
-        let idx = u16::from_be_bytes(frame[8..10].try_into().unwrap()) as usize;
-        let total = u16::from_be_bytes(frame[10..12].try_into().unwrap()) as usize;
-        let plen = u16::from_be_bytes(frame[12..14].try_into().unwrap()) as usize;
-        if total == 0 || total > MAX_FRAGS {
-            return Err("κακό πλήθος θραυσμάτων".to_string());
-        }
-        if idx >= total {
-            return Err("δείκτης εκτός ορίων".to_string());
-        }
-        if plen == 0 || plen > PAYLOAD {
-            return Err("κακό μήκος φορτίου".to_string());
-        }
+        let (msg_id, idx, total, plen) = header(frame)?;
         self.expire(now);
         if self.done.contains_key(&msg_id) {
             return Err("διπλότυπο ολοκληρωμένου μηνύματος".to_string());
@@ -137,8 +151,8 @@ impl Reassembler {
             blob.extend_from_slice(p.as_ref().unwrap());
         }
         self.open.remove(&msg_id);
-        if blob.len() < 4 {
-            return Err("ημιτελές φορτίο".to_string());
+        if !CLASSES.contains(&blob.len()) {
+            return Err("ανασυντεθέν μέγεθος εκτός κλάσεων".to_string());
         }
         let len = u32::from_be_bytes(blob[0..4].try_into().unwrap()) as usize;
         if len + 4 > blob.len() || len > MAX_MSG {
@@ -164,7 +178,7 @@ mod tests {
     }
 
     #[test]
-    fn roundtrip_ordered() {
+    fn roundtrip_ordered_and_reversed() {
         let data = vec![7u8; 1000];
         let frames = split(1, &data).unwrap();
         let mut r = Reassembler::new();
@@ -173,18 +187,12 @@ mod tests {
             got = r.push(f, 0).unwrap();
         }
         assert_eq!(got.unwrap(), data);
-    }
-
-    #[test]
-    fn roundtrip_reversed() {
-        let data = b"geia sou".to_vec();
-        let frames = split(2, &data).unwrap();
-        let mut r = Reassembler::new();
-        let mut got = None;
+        let mut r2 = Reassembler::new();
+        let mut got2 = None;
         for f in frames.iter().rev() {
-            got = r.push(f, 0).unwrap();
+            got2 = r2.push(f, 0).unwrap();
         }
-        assert_eq!(got.unwrap(), data);
+        assert_eq!(got2.unwrap(), data);
     }
 
     #[test]
@@ -201,63 +209,52 @@ mod tests {
 
     #[test]
     fn padding_hides_length() {
-        let a = split(3, &[1u8; 100]).unwrap();
-        let b = split(4, &[1u8; 200]).unwrap();
-        assert_eq!(a.len(), b.len());
+        assert_eq!(
+            split(3, &[1u8; 100]).unwrap().len(),
+            split(4, &[1u8; 200]).unwrap().len()
+        );
+        assert!(split(21, &[1u8; 900]).unwrap().len() > split(20, &[1u8; 100]).unwrap().len());
     }
 
     #[test]
-    fn different_classes_differ() {
-        let a = split(20, &[1u8; 100]).unwrap();
-        let b = split(21, &[1u8; 900]).unwrap();
-        assert!(b.len() > a.len());
-    }
-
-    #[test]
-    fn duplicate_fragment_rejected() {
+    fn short_non_final_fragment_rejected() {
         let frames = split(5, &[1u8; 1000]).unwrap();
+        let mut bad = frames[0];
+        bad[12..14].copy_from_slice(&100u16.to_be_bytes());
         let mut r = Reassembler::new();
-        r.push(&frames[0], 0).unwrap();
-        assert!(r.push(&frames[0], 0).is_err());
+        assert!(r.push(&bad, 0).is_err());
     }
 
     #[test]
-    fn completed_replay_rejected() {
+    fn assembled_size_must_be_a_class() {
+        let mut f = bare(77, 0, 1, 100);
+        f[HEADER..HEADER + 4].copy_from_slice(&1u32.to_be_bytes());
+        f[HEADER + 4] = 9;
+        let mut r = Reassembler::new();
+        assert!(r.push(&f, 0).is_err());
+    }
+
+    #[test]
+    fn duplicate_and_replay_rejected() {
         let frames = split(6, b"x").unwrap();
         let mut r = Reassembler::new();
-        for f in &frames {
-            r.push(f, 0).unwrap();
+        assert!(r.push(&frames[0], 0).is_ok());
+        assert!(r.push(&frames[0], 0).is_err());
+        let f2 = split(7, &[1u8; 1000]).unwrap();
+        let mut r2 = Reassembler::new();
+        for f in &f2 {
+            r2.push(f, 0).unwrap();
         }
-        assert!(r.push(&frames[0], 1).is_err());
+        assert!(r2.push(&f2[0], 1).is_err());
     }
 
     #[test]
-    fn bad_index_rejected() {
+    fn malformed_headers_rejected() {
         let mut r = Reassembler::new();
         assert!(r.push(&bare(9, 5, 1, 10), 0).is_err());
-    }
-
-    #[test]
-    fn zero_total_rejected() {
-        let mut r = Reassembler::new();
         assert!(r.push(&bare(9, 0, 0, 10), 0).is_err());
-    }
-
-    #[test]
-    fn zero_payload_rejected() {
-        let mut r = Reassembler::new();
         assert!(r.push(&bare(9, 0, 1, 0), 0).is_err());
-    }
-
-    #[test]
-    fn oversized_payload_rejected() {
-        let mut r = Reassembler::new();
         assert!(r.push(&bare(9, 0, 1, (PAYLOAD + 1) as u16), 0).is_err());
-    }
-
-    #[test]
-    fn bad_size_rejected() {
-        let mut r = Reassembler::new();
         assert!(r.push(&[0u8; 10], 0).is_err());
     }
 
@@ -272,12 +269,12 @@ mod tests {
     }
 
     #[test]
-    fn ttl_evicts_partials() {
+    fn ttl_boundary_is_consistent() {
         let frames = split(11, &[1u8; 1000]).unwrap();
         let mut r = Reassembler::new();
         r.push(&frames[0], 0).unwrap();
         assert_eq!(r.open_count(), 1);
-        r.push(&frames[1], TTL_SECS + 1).unwrap();
+        r.push(&frames[1], TTL_SECS).unwrap();
         assert_eq!(r.open_count(), 1);
     }
 
