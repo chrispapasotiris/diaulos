@@ -376,10 +376,13 @@ mod tests {
         assert_eq!(a.queued(), 1);
         let mut b = node();
         let ba = b.local_addr().unwrap();
+        let aa = a.local_addr().unwrap();
         a.add_peer(ba).unwrap();
+        b.add_peer(aa).unwrap();
         assert_eq!(a.flush(2).unwrap(), 1);
         assert_eq!(a.queued(), 0);
         let got = drive(&mut [&mut a, &mut b], 30);
+        assert_eq!(got[1].len(), 1);
         assert_eq!(got[1][0], b"argotera".to_vec());
     }
 

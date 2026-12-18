@@ -162,11 +162,12 @@ pub fn invite_smoke() {
         diaulos_core::invite::Redeem::Pending
     );
     pass.approve("a").expect("approve");
-    let qr = diaulos_core::invite::QrPayload {
-        fp: "0011223344556677".to_string(),
-        expires: 900,
-        addr: "192.168.1.5:45100".to_string(),
-    };
+    let qr = diaulos_core::invite::QrPayload::new(
+        "00112233445566778899aabbccddeeff",
+        900,
+        "192.168.1.5:45100",
+    )
+    .expect("qr");
     let enc = qr.encode();
     assert_eq!(
         diaulos_core::invite::QrPayload::decode(&enc).expect("decode"),
