@@ -28,6 +28,10 @@ pub fn inspect_jpeg(b: &[u8]) -> Result<Vec<String>, String> {
             return Err("κακή δομή JPEG".to_string());
         }
         let marker = b[i + 1];
+        if marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
+            i += 2;
+            continue;
+        }
         if marker == 0xDA || marker == 0xD9 {
             break;
         }
@@ -38,7 +42,7 @@ pub fn inspect_jpeg(b: &[u8]) -> Result<Vec<String>, String> {
         let body = &b[i + 4..i + 2 + len];
         if marker == 0xE1 && body.starts_with(b"Exif\0\0") {
             out.push("Exif".to_string());
-            if body.len() > 14 {
+            if body.len() >= 16 {
                 let tiff = &body[6..];
                 let le = &tiff[0..2] == b"II";
                 let entries = if le {
@@ -90,6 +94,10 @@ pub fn scrub_jpeg(b: &[u8]) -> Result<Vec<u8>, String> {
             return Err("κακή δομή JPEG".to_string());
         }
         let marker = b[i + 1];
+        if marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
+            i += 2;
+            continue;
+        }
         if marker == 0xDA {
             out.extend_from_slice(&b[i..]);
             return Ok(out);
@@ -110,28 +118,61 @@ pub fn scrub_jpeg(b: &[u8]) -> Result<Vec<u8>, String> {
     Err("ημιτελές JPEG".to_string())
 }
 
+fn zero_times(kind: &[u8; 4], body: &mut [u8]) {
+    if kind != b"mvhd" && kind != b"tkhd" && kind != b"mdhd" {
+        return;
+    }
+    if body.is_empty() {
+        return;
+    }
+    let wide = body[0] == 1;
+    let range = if wide { 4..20 } else { 4..12 };
+    if body.len() >= range.end {
+        for byte in &mut body[range] {
+            *byte = 0;
+        }
+    }
+}
+
 fn boxes(b: &[u8], path: &str, found: &mut Vec<String>, keep: &mut Vec<u8>) -> Result<(), String> {
     let mut i = 0;
     while i + 8 <= b.len() {
-        let size = u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]) as usize;
-        if size < 8 || i + size > b.len() {
+        let small = u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]) as usize;
+        let (size, header) = if small == 1 {
+            if i + 16 > b.len() {
+                return Err("κακό μεγάλο κουτί".to_string());
+            }
+            let big = u64::from_be_bytes(b[i + 8..i + 16].try_into().unwrap()) as usize;
+            (big, 16usize)
+        } else if small == 0 {
+            (b.len() - i, 8usize)
+        } else {
+            (small, 8usize)
+        };
+        if size < header || i + size > b.len() {
             return Err("κακό κουτί MP4".to_string());
         }
-        let kind = &b[i + 4..i + 8];
-        let name = format!("{path}/{}", String::from_utf8_lossy(kind));
-        let mut kind_arr = [0u8; 4];
-        kind_arr.copy_from_slice(kind);
-        if DROP_BOX.contains(&&kind_arr) {
+        let mut kind = [0u8; 4];
+        kind.copy_from_slice(&b[i + 4..i + 8]);
+        let name = format!("{path}/{}", String::from_utf8_lossy(&kind));
+        if DROP_BOX.contains(&&kind) {
             found.push(name);
-        } else if CONTAINERS.contains(&&kind_arr) {
+        } else if CONTAINERS.contains(&&kind) {
             let mut inner = Vec::new();
-            boxes(&b[i + 8..i + size], &name, found, &mut inner)?;
-            let total = (inner.len() + 8) as u32;
-            keep.extend_from_slice(&total.to_be_bytes());
-            keep.extend_from_slice(kind);
+            boxes(&b[i + header..i + size], &name, found, &mut inner)?;
+            if header == 16 {
+                keep.extend_from_slice(&1u32.to_be_bytes());
+                keep.extend_from_slice(&kind);
+                keep.extend_from_slice(&((inner.len() + 16) as u64).to_be_bytes());
+            } else {
+                keep.extend_from_slice(&((inner.len() + 8) as u32).to_be_bytes());
+                keep.extend_from_slice(&kind);
+            }
             keep.extend_from_slice(&inner);
         } else {
-            keep.extend_from_slice(&b[i..i + size]);
+            let mut body = b[i..i + size].to_vec();
+            zero_times(&kind, &mut body[header..]);
+            keep.extend_from_slice(&body);
         }
         i += size;
     }
@@ -236,5 +277,54 @@ mod tests {
     fn wrong_format_rejected() {
         assert!(inspect_jpeg("όχι εικόνα".as_bytes()).is_err());
         assert!(scrub_mp4("όχι βίντεο".as_bytes()).is_err());
+    }
+
+    #[test]
+    fn large_box_and_zero_size_accepted() {
+        fn big(kind: &[u8], body: &[u8]) -> Vec<u8> {
+            let mut v = 1u32.to_be_bytes().to_vec();
+            v.extend_from_slice(kind);
+            v.extend_from_slice(&((body.len() + 16) as u64).to_be_bytes());
+            v.extend_from_slice(body);
+            v
+        }
+        let mut m = Vec::new();
+        m.extend_from_slice(&12u32.to_be_bytes());
+        m.extend_from_slice(b"ftyp");
+        m.extend_from_slice(b"isom");
+        m.extend(big(b"mdat", &[3u8; 20]));
+        assert!(inspect_mp4(&m).unwrap().is_empty());
+        let clean = scrub_mp4(&m).unwrap();
+        assert!(clean.windows(20).any(|w| w == [3u8; 20]));
+    }
+
+    #[test]
+    fn creation_times_are_zeroed() {
+        fn bx(kind: &[u8], body: &[u8]) -> Vec<u8> {
+            let mut v = ((body.len() + 8) as u32).to_be_bytes().to_vec();
+            v.extend_from_slice(kind);
+            v.extend_from_slice(body);
+            v
+        }
+        let mut mvhd = vec![0u8, 0, 0, 0];
+        mvhd.extend_from_slice(&[0xAA; 8]);
+        mvhd.extend_from_slice(&[0u8; 12]);
+        let mut m = bx(b"ftyp", b"isom");
+        m.extend(bx(b"moov", &bx(b"mvhd", &mvhd)));
+        let clean = scrub_mp4(&m).unwrap();
+        assert!(!clean.windows(8).any(|w| w == [0xAA; 8]));
+    }
+
+    #[test]
+    fn truncated_exif_does_not_panic() {
+        let mut v = vec![0xFF, 0xD8];
+        let mut body = b"Exif\0\0".to_vec();
+        body.extend_from_slice(b"MM\0\x2a\0");
+        v.extend_from_slice(&[0xFF]);
+        v.extend_from_slice(&[0xE1]);
+        v.extend_from_slice(&((body.len() + 2) as u16).to_be_bytes());
+        v.extend_from_slice(&body);
+        v.extend_from_slice(&[0xFF, 0xD9]);
+        let _ = inspect_jpeg(&v);
     }
 }

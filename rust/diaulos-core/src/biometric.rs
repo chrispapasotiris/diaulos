@@ -27,11 +27,15 @@ impl SecondDoor {
         }
     }
 
-    /// Καλείται μόνο αφού πετύχει ο κωδικός.
-    pub fn enable(&mut self) {
+    /// Απαιτεί ρητή απόδειξη ότι πέτυχε ο κωδικός. Χωρίς αυτή δεν ανοίγει.
+    pub fn enable(&mut self, passcode_ok: bool) -> Result<(), String> {
+        if !passcode_ok {
+            return Err("η βιομετρική πόρτα ανοίγει μόνο μετά από κωδικό".to_string());
+        }
         self.enabled = true;
         self.burned = false;
         self.fails = 0;
+        Ok(())
     }
 
     pub fn disable(&mut self) {
@@ -73,6 +77,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn enable_needs_passcode() {
+        let mut d = SecondDoor::new(3);
+        assert!(d.enable(false).is_err());
+        assert!(!d.is_enabled());
+    }
+
+    #[test]
     fn off_by_default() {
         let mut d = SecondDoor::new(3);
         assert!(!d.is_enabled());
@@ -82,7 +93,7 @@ mod tests {
     #[test]
     fn success_resets_failures() {
         let mut d = SecondDoor::new(3);
-        d.enable();
+        d.enable(true).unwrap();
         assert_eq!(d.attempt(false), Door::Retry(2));
         assert_eq!(d.attempt(false), Door::Retry(1));
         assert_eq!(d.attempt(true), Door::Open);
@@ -92,12 +103,12 @@ mod tests {
     #[test]
     fn burns_and_needs_passcode() {
         let mut d = SecondDoor::new(2);
-        d.enable();
+        d.enable(true).unwrap();
         assert_eq!(d.attempt(false), Door::Retry(1));
         assert_eq!(d.attempt(false), Door::Burned);
         assert!(!d.is_enabled());
         assert_eq!(d.attempt(true), Door::Burned);
-        d.enable();
+        d.enable(true).unwrap();
         assert_eq!(d.attempt(true), Door::Open);
     }
 }
