@@ -32,7 +32,7 @@ fi
 echo "== lint =="
 node scripts/lint.mjs
 echo "== node tests =="
-node --test tests/*.mjs
+node --test --test-concurrency=1 tests/*.mjs
 echo "== build ui =="
 node scripts/build-ui.mjs
 node scripts/embed-core.mjs

@@ -81,6 +81,7 @@ if (vaultRaw) {
   vaultOk = d.v === 1 && typeof d.ct === 'string' && /^[0-9a-f]+$/.test(d.ct) && typeof d.salt === 'string' && typeof d.iv === 'string';
 }
 check('η αποθήκη είναι κρυπτογράφημα με salt και iv', vaultOk);
+check('το χρηματοκιβώτιο παράγει κλειδί με Argon2id του πυρήνα', d.kdf === 'argon2id-65536-3-1');
 
 const wrong = boot({ store: env.store });
 await answerModal(wrong, 'λάθος φράση δοκιμής');

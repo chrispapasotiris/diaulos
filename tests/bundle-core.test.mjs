@@ -16,6 +16,8 @@ test('το ίδιο το bundle περιέχει ζωντανό πυρήνα κ�
   ctx.globalThis = ctx;
   vm.createContext(ctx);
   vm.runInContext(g[1], ctx, { filename: 'glue.js' });
+  const loadErr = vm.runInContext('globalThis.__coreLoadError ? String(globalThis.__coreLoadError.message || globalThis.__coreLoadError) : ""', ctx);
+  assert.equal(loadErr, '', 'ο πυρήνας απέτυχε στη φόρτωση: ' + loadErr);
   ctx.__bytes = new Uint8Array(Buffer.from(b[1], 'base64'));
   await vm.runInContext('wasm_bindgen({ module_or_path: __bytes })', ctx);
   const api = vm.runInContext('wasm_bindgen', ctx);

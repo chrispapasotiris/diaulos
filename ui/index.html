@@ -2,7 +2,7 @@
 <html lang="el" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#191d21">
@@ -245,6 +245,14 @@
 <input id="photoInput" type="file" accept="image/*" hidden>
 <input id="importInput" type="file" accept="application/json,.json" hidden>
 
+<script src="errors.js"></script>
+<script src="peek.js"></script>
+<script src="lock.js"></script>
+<script src="contacts.js"></script>
+<script src="strength.js"></script>
+<script src="notices.js"></script>
 <script src="bundle.js" defer></script>
+<script src="diag.js"></script>
+<script src="session-clean.js"></script>
 </body>
 </html>

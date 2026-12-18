@@ -4,6 +4,12 @@
 
 use wasm_bindgen::prelude::*;
 
+/// Χωρίς αυτό κάθε panic στον περιηγητή φαίνεται μόνο ως «unreachable executed».
+#[wasm_bindgen(start)]
+pub fn core_start() {
+    console_error_panic_hook::set_once();
+}
+
 fn hex_in(s: &str) -> Result<Vec<u8>, String> {
     if s.len() % 2 != 0 {
         return Err("περιττό μήκος hex".to_string());

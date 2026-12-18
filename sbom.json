@@ -181,6 +181,19 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:cargo/console_error_panic_hook@0.1.7",
+      "name": "console_error_panic_hook",
+      "version": "0.1.7",
+      "purl": "pkg:cargo/console_error_panic_hook@0.1.7",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a06aeb73f470f66dcdbf7223caeebb85984942f22f1adb2a088cf9668146bbbc"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:cargo/const-oid@0.10.3",
       "name": "const-oid",
       "version": "0.10.3",

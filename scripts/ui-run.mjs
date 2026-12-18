@@ -8,6 +8,7 @@ import { webcrypto } from 'node:crypto';
 const html = readFileSync(join('ui', 'index.html'), 'utf8');
 const knownIds = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
 const failures = [];
+process.on('unhandledRejection', (e) => failures.push('απόρριψη υπόσχεσης: ' + (e && e.message ? e.message : String(e))));
 
 function matches(node, sel) {
   if (sel.startsWith('.')) return node.classList.contains(sel.slice(1));
@@ -75,7 +76,7 @@ function elFor(id) {
 }
 
 function dispatch(target, type, extra) {
-  const ev = { target, button: 0, clientX: 0, clientY: 0, key: '', shiftKey: false, preventDefault() {}, ...extra };
+  const ev = { target, button: 0, clientX: 0, clientY: 0, key: '', shiftKey: false, preventDefault() {}, stopPropagation() {}, ...extra };
   let n = target;
   while (n) {
     for (const fn of n.handlers[type] || []) fn(ev);
@@ -120,19 +121,32 @@ const ctx = {
 ctx.globalThis = ctx;
 vm.createContext(ctx);
 
-const bundle = readFileSync(join('ui', 'bundle.js'), 'utf8');
+const bundle = readFileSync(join('ui', 'bundle.js'), 'utf8')
+  .replace('function coreReady() {', 'globalThis.__coreReady = coreReady;\nfunction coreReady() {');
 try {
   vm.runInContext(bundle, ctx, { filename: 'bundle.js' });
 } catch (e) {
   failures.push('το bundle έσκασε: ' + e.message);
 }
 
+if (typeof ctx.__coreReady === 'function') {
+  try { await ctx.__coreReady(); } catch (e) { failures.push('ο πυρήνας δεν ξεκινά: ' + (e && e.message ? e.message : String(e))); }
+} else {
+  failures.push('δεν υπάρχει πύλη προς τον πυρήνα στο bundle');
+}
+
+let pressed = false;
 for (let i = 0; i < 120; i += 1) {
   const modal = elFor('modal');
   if (modal && modal.hidden === false) {
-    const inp = elFor('modalInput');
-    if (inp) inp.value = 'δοκιμαστική φράση πρόσβασης';
-    dispatch(elFor('modalOk'), 'click', {});
+    if (pressed === false) {
+      const inp = elFor('modalInput');
+      if (inp) inp.value = 'δοκιμαστική φράση πρόσβασης';
+      dispatch(elFor('modalOk'), 'click', {});
+      pressed = true;
+    }
+  } else {
+    pressed = false;
   }
   const l = elFor('chatlist');
   if (l && l.children.length === 1) break;
@@ -146,11 +160,35 @@ const chatBody = elFor('chatBody');
 const topbar = elFor('topbar');
 
 if (!list || list.children.length !== 1) failures.push('η λίστα δεν έχει μία συνομιλία: ' + (list ? list.children.length : 'null'));
+if (!list || list.children.length !== 1) {
+  for (const id of ['toast', 'modalText', 'modalTitle', 'lockNote', 'modalErr']) {
+    const n = elFor(id);
+    if (n && n.textContent) failures.push('σήμανση ' + id + ': ' + n.textContent);
+  }
+  const m = elFor('modal');
+  failures.push('modal κρυμμένο: ' + (m ? m.hidden : 'null'));
+}
 
 if (list && list.children.length === 1) {
   const row = list.children[0];
   dispatch(row, 'pointerdown', {});
   dispatch(row, 'pointerup', {});
+  // περιμένει το ξεκλείδωμα: η φράση ζητείται στο πρώτο άνοιγμα συνομιλίας
+  let sent = false;
+  for (let k = 0; k < 80; k += 1) {
+    const m = elFor('modal');
+    if (m && m.hidden === false) {
+      if (sent === false) {
+        const inp = elFor('modalInput');
+        if (inp) inp.value = 'δοκιμαστική φράση πρόσβασης';
+        dispatch(elFor('modalOk'), 'click', {});
+        sent = true;
+      }
+    } else { sent = false; }
+    const ci = elFor('composerInput');
+    if (ci && ci.disabled === false && elFor('msgs')) break;
+    await new Promise((r) => setTimeout(r, 60));
+  }
   if (msgs.children.length !== 0) failures.push('το σημειωματάριο δεν είναι άδειο: ' + msgs.children.length);
   const input = elFor('composerInput');
   if (input.disabled !== false) failures.push('το σημειωματάριο δεν δέχεται γραφή');

@@ -143,7 +143,7 @@ async function vaultWrite(obj) {
   if (vaultKey === null) return;
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, vaultKey, new TextEncoder().encode(JSON.stringify(obj)));
-  localStorage.setItem(VKEY, JSON.stringify({ v: 1, kdf: 'pbkdf2-sha256-600000', salt: hexOf(vaultSalt), iv: hexOf(iv), ct: hexOf(new Uint8Array(ct)) }));
+  localStorage.setItem(VKEY, JSON.stringify({ v: 1, kdf: 'argon2id-65536-3-1', salt: hexOf(vaultSalt), iv: hexOf(iv), ct: hexOf(new Uint8Array(ct)) }));
 }
 async function vaultCreate(pass) {
   vaultSalt = crypto.getRandomValues(new Uint8Array(16));
@@ -156,7 +156,7 @@ async function vaultUnlock(pass) {
   const doc = JSON.parse(localStorage.getItem(VKEY));
   if (doc.v !== 1) throw new Error('άγνωστη μορφή');
   const salt = unhex(doc.salt);
-  const key = await deriveKey(pass, salt);
+  const key = await deriveKey(pass, salt, doc.kdf);
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unhex(doc.iv) }, key, unhex(doc.ct));
   vaultSalt = salt;
   vaultKey = key;
@@ -171,27 +171,6 @@ function vaultWipe() {
 async function ensureVault() {
   if (probes.subtleCrypto === false || probes.localStorage === false) {
     showToast('Χωρίς κρυπτογράφηση ή αποθήκευση δεν αποθηκεύεται περιεχόμενο');
-    return;
-  }
-  for (;;) {
-    const exists = vaultHas();
-    const res = await ask({
-      title: exists ? 'Ξεκλείδωμα' : 'Νέα φράση πρόσβασης',
-      text: exists
-        ? 'Το περιεχόμενο είναι κρυπτογραφημένο στη συσκευή. Δώσε τη φράση.'
-        : 'Ό,τι γράφεις κρυπτογραφείται με αυτή τη φράση. Χωρίς αυτή δεν ανακτάται. Τουλάχιστον 12 χαρακτήρες.',
-      input: { label: 'Φράση πρόσβασης', secret: true },
-      ok: exists ? 'Ξεκλείδωμα' : 'Δημιουργία'
-    });
-    if (res === null) { showToast('Κλειδωμένο. Δεν ανοίγει περιεχόμενο.'); continue; }
-    if (exists === false && res.length < 12) { showToast('Χρειάζονται τουλάχιστον 12 χαρακτήρες'); continue; }
-    try {
-      const stored = exists ? await vaultUnlock(res) : await vaultCreate(res);
-      applyInto(state, sanitizeState(stored, defaults()));
-      return;
-    } catch {
-      showToast('Λάθος φράση');
-    }
   }
 }
 let tab = 'chats';
@@ -837,12 +816,17 @@ function readPhoto(file) {
   });
 }
 
-async function deriveKey(pass, salt) {
-  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey(
-    { name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' },
-    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
-  );
+async function deriveKey(pass, salt, kdf) {
+  const mode = typeof kdf === 'string' ? kdf : 'argon2id-65536-3-1';
+  let raw;
+  if (mode === 'pbkdf2-sha256-600000') {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
+    raw = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, base, 256));
+  } else {
+    const core = await coreReady();
+    raw = unhex(core.core_argon2_hex(pass, hexOf(salt), 65536, 3, 1));
+  }
+  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
 
 async function exportBackup() {
@@ -855,7 +839,7 @@ async function exportBackup() {
   const key = await deriveKey(res, salt);
   const payload = new TextEncoder().encode(JSON.stringify({ kind: 'diaulos-preview-backup-v1', state }));
   const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, payload);
-  const doc = { kind: 'diaulos-preview-backup-v1', kdf: 'pbkdf2-sha256-600000', salt: hexOf(salt), iv: hexOf(iv), ct: hexOf(new Uint8Array(ct)) };
+  const doc = { kind: 'diaulos-preview-backup-v1', kdf: 'argon2id-65536-3-1', salt: hexOf(salt), iv: hexOf(iv), ct: hexOf(new Uint8Array(ct)) };
   const blob = new Blob([JSON.stringify(doc)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -881,7 +865,7 @@ async function importBackup(file) {
     if (doc.kind !== 'diaulos-preview-backup-v1') { showToast('Άγνωστη μορφή αντιγράφου'); return; }
     const res = await ask({ title: 'Εισαγωγή αντιγράφου', text: 'Δώσε τη φράση με την οποία κρυπτογραφήθηκε. Τα τρέχοντα δεδομένα αντικαθίστανται.', input: { label: 'Φράση πρόσβασης', secret: true }, ok: 'Εισαγωγή' });
     if (!res) return;
-    const key = await deriveKey(res, unhex(doc.salt));
+    const key = await deriveKey(res, unhex(doc.salt), doc.kdf);
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unhex(doc.iv) }, key, unhex(doc.ct));
     const parsed = JSON.parse(new TextDecoder().decode(pt));
     const before = sanitizeState(state, defaults());
@@ -1196,3 +1180,83 @@ async function init() {
 }
 
 init();
+
+// Η φράση ζητείται μόνο όταν ανοίγει συνομιλία με άλλον. Ποτέ στο άνοιγμα.
+// Μία φορά ανά συνεδρία: όσο η εφαρμογή μένει ανοιχτή, δεν ξαναζητείται.
+async function requirePhrase() {
+  if (vaultKey !== null) return true;
+  for (;;) {
+    const exists = vaultHas();
+    const res = await ask({
+      title: exists ? 'Ξεκλείδωμα' : 'Νέα φράση πρόσβασης',
+      text: exists
+        ? 'Δώσε τη φράση σου. Ζητείται μία φορά ανά άνοιγμα της εφαρμογής.'
+        : 'Διάλεξε φράση τουλάχιστον 12 χαρακτήρων. Χωρίς αυτή δεν ανακτάται.',
+      input: { label: 'Φράση', secret: true },
+      ok: exists ? 'Ξεκλείδωμα' : 'Δημιουργία'
+    });
+    if (res === null) return false;
+    if (exists) {
+      try {
+        const stored = await vaultUnlock(res);
+        applyInto(state, sanitizeState(stored, defaults()));
+        render();
+        showToast('Ξεκλειδώθηκε');
+        return true;
+      } catch (err) {
+        void err;
+        showToast('Λάθος φράση');
+      }
+      continue;
+    }
+    if (String(res).length < 12) { showToast('Χρειάζονται τουλάχιστον 12 χαρακτήρες'); continue; }
+    try {
+      const stored = await vaultCreate(res);
+      applyInto(state, sanitizeState(stored, defaults()));
+      save();
+      render();
+      showToast('Το κλειδί δημιουργήθηκε');
+      return true;
+    } catch (err) {
+      showToast('Αποτυχία δημιουργίας: ' + (err && err.message ? err.message : String(err)));
+    }
+  }
+}
+globalThis.__diaulosPhrase = requirePhrase;
+
+// Πύλη στη συνομιλία με άλλον, όχι στο σημειωματάριο.
+(function () {
+  let bypass = false;
+  function chatOf(row) {
+    const id = row.dataset ? (row.dataset.id || row.dataset.chat || row.dataset.chatId) : null;
+    if (id) return chatById(id);
+    const list = byId('chatlist');
+    if (!list) return null;
+    const idx = Array.prototype.indexOf.call(list.children, row);
+    const ordered = state.chats.slice().sort((x, y) => (y.lastAt || 0) - (x.lastAt || 0));
+    return idx >= 0 && idx < ordered.length ? ordered[idx] : null;
+  }
+  function gate(ev) {
+    if (bypass === true) return;
+    const row = ev.target && ev.target.closest ? ev.target.closest('.chatrow') : null;
+    if (!row) return;
+    const chat = chatOf(row);
+    if (!chat) return;
+    if (vaultKey !== null) return;
+    if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
+    if (typeof ev.preventDefault === 'function') ev.preventDefault();
+    requirePhrase().then(function (ok) {
+      if (ok !== true) return;
+      bypass = true;
+      try { row.click(); } finally { bypass = false; }
+    });
+  }
+  const list = byId('chatlist');
+  if (list) {
+    list.addEventListener('pointerup', gate, true);
+    list.addEventListener('click', gate, true);
+  }
+})();
+
+globalThis.__diaulosChat = function () { return openChatId === null ? null : chatById(openChatId); };
+globalThis.__diaulosChats = function () { return state.chats; };
