@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 MAN=rust/diaulos-core/Cargo.toml
 LOG=target/cargo-test.log
+SKIPS=()
 mkdir -p target
 
 echo "== υγιεινη =="
@@ -41,8 +42,18 @@ node scripts/ui-attack.mjs
 echo "== εξαρτησεις =="
 node scripts/advisories.mjs
 node scripts/licenses.mjs
-if command -v cargo-deny >/dev/null 2>&1; then cargo deny --manifest-path "$MAN" check advisories licenses bans; else echo "cargo-deny λείπει, παράλειψη"; fi
-if command -v cargo-audit >/dev/null 2>&1; then cargo audit --file rust/diaulos-core/Cargo.lock; else echo "cargo-audit λείπει, παράλειψη"; fi
+if command -v cargo-deny >/dev/null 2>&1; then
+  cargo deny --manifest-path "$MAN" check advisories licenses bans
+else
+  echo "cargo-deny λείπει, παράλειψη"
+  SKIPS+=("cargo-deny")
+fi
+if command -v cargo-audit >/dev/null 2>&1; then
+  cargo audit --file rust/diaulos-core/Cargo.lock
+else
+  echo "cargo-audit λείπει, παράλειψη"
+  SKIPS+=("cargo-audit")
+fi
 echo "== build =="
 cargo build --manifest-path "$MAN"
 echo "== smoke =="
@@ -53,4 +64,4 @@ echo "== συνθεση =="
 cargo run --quiet --manifest-path "$MAN" --bin compose
 echo "== επιθεσεις =="
 cargo run --quiet --manifest-path "$MAN" --bin redteam
-echo "== πυλες ενταξει =="
+node scripts/gates-report.mjs "${SKIPS[@]}"
