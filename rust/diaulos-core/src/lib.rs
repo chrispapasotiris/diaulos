@@ -3,13 +3,16 @@
 
 pub mod alarm;
 pub mod beacon;
+pub mod biometric;
 pub mod envelope;
 pub mod frame;
 pub mod identity;
 pub mod invite;
 pub mod kdf;
 pub mod lan;
+pub mod link;
 pub mod lockout;
+pub mod media;
 pub mod pq;
 pub mod ratchet;
 pub mod recovery;

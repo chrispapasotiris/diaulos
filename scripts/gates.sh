@@ -42,4 +42,6 @@ echo "== smoke =="
 cargo run --quiet --manifest-path "$MAN" --bin smoke
 echo "== topology =="
 cargo run --quiet --manifest-path "$MAN" --bin topology
+echo "== συνθεση =="
+cargo run --quiet --manifest-path "$MAN" --bin compose
 echo "== πυλες ενταξει =="
